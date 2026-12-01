@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Access Denied — El Winsh Store</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}" />
+  </head>
+  <body>
+    <main class="auth-wrapper">
+      <div class="status-card" style="text-align: center">
+        <h2 style="color: #dc2626; margin-bottom: 10px">403 — Access Denied</h2>
+        <p style="color: #475569; margin-bottom: 24px">
+          Your account role does not have permission to view this section.
+        </p>
+        <div class="nav-pills" style="justify-content: center">
+          <a th:href="@{/}">Online Store</a>
+          <a th:href="@{/login}">Switch Account</a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

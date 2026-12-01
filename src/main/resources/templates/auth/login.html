@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login — El Winsh Store</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}" />
+  </head>
+  <body>
+    <header class="top-brand">
+      <h1>EL WINSH</h1>
+      <span>Store &amp; POS Management System</span>
+    </header>
+
+    <main class="auth-wrapper">
+      <div class="login-card">
+        <section class="login-left">
+          <div class="brand-circle">EW</div>
+          <h2>El Winsh Store</h2>
+          <p>Staff Portal • Multi-Branch System</p>
+        </section>
+
+        <section class="login-right">
+          <h2>Login</h2>
+
+          <div th:if="${param.error}" class="alert alert-error">
+            Invalid username, password, or deactivated account.
+          </div>
+
+          <div th:if="${param.logout}" class="alert alert-success">
+            You have been logged out successfully.
+          </div>
+
+          <form th:action="@{/login}" method="post">
+            <div class="form-group">
+              <label for="username">Username</label>
+              <input
+                type="text"
+                id="username"
+                name="username"
+                placeholder="Enter username"
+                required
+                autofocus
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="password">Password</label>
+              <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Enter password"
+                required
+              />
+            </div>
+
+            <button type="submit" class="btn-primary">Login</button>
+          </form>
+
+          <a th:href="@{/}" class="store-link">&larr; Back to Online Store</a>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

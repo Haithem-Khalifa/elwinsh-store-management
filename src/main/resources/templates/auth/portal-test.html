@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title th:text="${pageTitle}">Portal Test</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}" />
+  </head>
+  <body>
+    <main class="auth-wrapper">
+      <div class="status-card">
+        <h2 th:text="${pageTitle}" style="margin-bottom: 6px">Portal</h2>
+        <p
+          th:text="${accessRule}"
+          style="color: #64748b; font-size: 0.9rem; margin-bottom: 18px"
+        ></p>
+
+        <div th:if="${currentUser != null}" class="alert alert-success">
+          Logged in as
+          <strong th:text="${currentUser.fullName}">Name</strong> (<span
+            th:text="${currentUser.role}"
+            >ROLE</span
+          >) — Branch:
+          <strong th:text="${currentUser.branchNameEn}">Branch</strong>
+        </div>
+
+        <div
+          th:if="${currentUser == null}"
+          class="alert"
+          style="background: #f1f5f9; color: #334155"
+        >
+          Browsing as Guest (not logged in).
+        </div>
+
+        <div class="nav-pills">
+          <a th:href="@{/}">/ (Store)</a>
+          <a th:href="@{/pos}">/pos</a>
+          <a th:href="@{/pos/repairs}">/pos/repairs</a>
+          <a th:href="@{/dashboard}">/dashboard</a>
+          <a th:href="@{/dashboard/owner}">/dashboard/owner</a>
+          <a th:if="${currentUser == null}" th:href="@{/login}">Login</a>
+        </div>
+
+        <form
+          th:if="${currentUser != null}"
+          th:action="@{/logout}"
+          method="post"
+        >
+          <button type="submit" class="btn-danger">Logout</button>
+        </form>
+      </div>
+    </main>
+  </body>
+</html>
