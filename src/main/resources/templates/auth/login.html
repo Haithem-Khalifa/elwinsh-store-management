@@ -15,7 +15,17 @@
     <main class="auth-wrapper">
       <div class="login-card">
         <section class="login-left">
-          <div class="brand-circle">EW</div>
+          <div class="brand-circle">
+            <img
+              th:src="@{/images/logo.jpg}"
+              alt="El Winsh Logo"
+              onerror="
+                this.style.display = 'none';
+                this.nextElementSibling.style.display = 'inline';
+              "
+            />
+            <span style="display: none">EW</span>
+          </div>
           <h2>El Winsh Store</h2>
           <p>Staff Portal • Multi-Branch System</p>
         </section>
