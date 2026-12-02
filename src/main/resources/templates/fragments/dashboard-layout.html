@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <body>
+    <!--
+    Shared Left Sidebar Fragment for all Management Dashboard pages.
+    Parameters:
+      - activeNav: highlights the active link ('overview', 'inventory', 'products', 'staff', 'owner')
+      - currentUser: CustomUserDetails from @AuthenticationPrincipal
+-->
+    <aside th:fragment="sidebar(activeNav, currentUser)" class="dash-sidebar">
+      <a th:href="@{/dashboard}" class="sidebar-brand">
+        <div class="sidebar-logo">
+          <img th:src="@{/images/logo.jpg}" alt="El Winsh Logo" />
+        </div>
+        <div>
+          <strong>EL WINSH</strong>
+          <span>Management Portal</span>
+        </div>
+      </a>
+
+      <div class="nav-section-label">Management</div>
+      <nav class="sidebar-nav">
+        <a
+          th:href="@{/dashboard}"
+          th:classappend="${activeNav == 'overview'} ? 'active'"
+        >
+          Overview &amp; KPIs
+        </a>
+        <a
+          th:href="@{/dashboard/inventory}"
+          th:classappend="${activeNav == 'inventory'} ? 'active'"
+        >
+          Inventory &amp; Alerts
+        </a>
+        <a
+          th:href="@{/dashboard/products}"
+          th:classappend="${activeNav == 'products'} ? 'active'"
+        >
+          Product Catalog
+        </a>
+        <a
+          th:href="@{/dashboard/staff}"
+          th:classappend="${activeNav == 'staff'} ? 'active'"
+        >
+          Staff Accounts
+        </a>
+
+        <!-- Owner-only section: hidden in UI for MANAGER (and strictly blocked with 403 in SecurityConfig) -->
+        <a
+          th:if="${currentUser.role.name() == 'OWNER'}"
+          th:href="@{/dashboard/owner/settings}"
+          th:classappend="${activeNav == 'owner'} ? 'active'"
+        >
+          Owner Settings &amp; Reports
+        </a>
+      </nav>
+
+      <div class="nav-section-label" style="margin-top: 12px">Workspaces</div>
+      <nav class="sidebar-nav">
+        <a th:href="@{/pos}">POS Terminal &rarr;</a>
+        <a th:href="@{/pos/repairs}">Repair Desk &rarr;</a>
+        <a th:href="@{/store}" target="_blank">Public Online Store &nearr;</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <strong th:text="${currentUser.fullName}">Manager</strong>
+          <span th:text="${currentUser.role + ' • ' + currentUser.branchNameEn}"
+            >ROLE • Branch</span
+          >
+        </div>
+
+        <!-- POST Logout with automatic Spring Security CSRF token injected by `th:action` -->
+        <form th:action="@{/logout}" method="post">
+          <button type="submit" class="btn btn-logout">Logout</button>
+        </form>
+      </div>
+    </aside>
+
+    <!--
+    Shared Top Header Fragment for Dashboard pages.
+    Renders:
+      - Page title & current branch scope subtitle
+      - OWNER branch-scope dropdown ("All 3 Branches" or specific branch) when `allBranches` is passed
+      - Branch-locked pill badge for MANAGER
+    Optional hidden inputs (`extraParamName` / `extraParamValue`) preserve active period or tab when OWNER switches branches.
+-->
+    <header
+      th:fragment="topbar(pageTitle, scopeSubtitle, currentUser, allBranches, selectedBranchId, basePath, extraParamName, extraParamValue)"
+      class="dash-topbar"
+    >
+      <div class="topbar-title">
+        <h1 th:text="${pageTitle}">Dashboard</h1>
+        <p th:text="${scopeSubtitle}">Scope</p>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- OWNER gets a branch filter dropdown (including blank value = "All 3 Branches Combined") -->
+        <form
+          th:if="${currentUser.branchId == null and allBranches != null and basePath != null}"
+          th:action="@{${basePath}}"
+          method="get"
+          style="display: flex; align-items: center; gap: 8px"
+        >
+          <input
+            th:if="${extraParamName != null and extraParamValue != null}"
+            type="hidden"
+            th:name="${extraParamName}"
+            th:value="${extraParamValue}"
+          />
+
+          <label
+            for="dashBranchFilter"
+            style="font-size: 0.8rem; font-weight: 700; color: #64748b"
+            >Branch:</label
+          >
+          <select
+            id="dashBranchFilter"
+            name="branchId"
+            class="select-control"
+            onchange="this.form.submit()"
+          >
+            <option value="" th:selected="${selectedBranchId == null}">
+              All 3 Branches (Combined)
+            </option>
+            <option
+              th:each="b : ${allBranches}"
+              th:value="${b.id}"
+              th:text="${b.nameEn}"
+              th:selected="${selectedBranchId != null and selectedBranchId == b.id}"
+            >
+              Branch
+            </option>
+          </select>
+        </form>
+
+        <!-- MANAGER is locked to one branch -->
+        <span
+          th:if="${currentUser.branchId != null}"
+          class="branch-locked-badge"
+          th:text="${currentUser.branchNameEn}"
+          >Branch</span
+        >
+      </div>
+    </header>
+  </body>
+</html>

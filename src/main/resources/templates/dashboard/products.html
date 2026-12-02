@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Catalog — El Winsh Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('products', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <!-- Catalog is shared across all 3 branches, so branch switcher params are passed as null -->
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar(
+            'Master Product Catalog',
+            'Shared catalog across all 3 Zefta branches (stock is managed per branch under Inventory)',
+            ${currentUser},
+            null,
+            null,
+            null,
+            null,
+            null
+        )}"
+        ></div>
+
+        <main class="dash-content">
+          <div
+            th:if="${successMessage}"
+            class="flash-alert flash-success"
+            th:text="${successMessage}"
+          >
+            Success
+          </div>
+          <div
+            th:if="${errorMessage}"
+            class="flash-alert flash-error"
+            th:text="${errorMessage}"
+          >
+            Error
+          </div>
+
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 12px;
+              flex-wrap: wrap;
+            "
+          >
+            <input
+              type="text"
+              id="catalogSearchInput"
+              class="select-control"
+              style="min-width: 300px; font-weight: 400"
+              placeholder="Search catalog by SKU, model, brand, or category..."
+            />
+
+            <a th:href="@{/dashboard/products/new}" class="btn btn-primary"
+              >+ Add New Product</a
+            >
+          </div>
+
+          <section class="panel">
+            <div class="table-wrap">
+              <table class="data-table" id="productsTable">
+                <thead>
+                  <tr>
+                    <th>Product &amp; SKU</th>
+                    <th>Category</th>
+                    <th>Selling Price</th>
+                    <th>Cost Price</th>
+                    <th>Unit Margin</th>
+                    <th>Warranty</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    th:each="p : ${products}"
+                    th:attr="data-search=${(p.sku + ' ' + p.nameEn + ' ' + p.brand + ' ' + p.category.nameEn).toLowerCase()}"
+                    th:style="${!p.active} ? 'opacity: 0.65; background: #f8fafc;' : ''"
+                  >
+                    <td>
+                      <strong th:text="${p.nameEn}">Product Name</strong>
+                      <div
+                        style="font-size: 0.78rem; color: #64748b"
+                        th:text="${p.sku + ' • ' + p.brand}"
+                      >
+                        SKU • Brand
+                      </div>
+                    </td>
+
+                    <td th:text="${p.category.nameEn}">Category</td>
+
+                    <td>
+                      <strong
+                        th:text="${#numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+
+                    <td
+                      style="color: #64748b"
+                      th:text="${#numbers.formatDecimal(p.costPrice, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                    >
+                      0.00
+                    </td>
+
+                    <!-- Exact BigDecimal subtraction right inside Thymeleaf: price - costPrice -->
+                    <td>
+                      <strong
+                        style="color: #15803d"
+                        th:text="${#numbers.formatDecimal(p.price.subtract(p.costPrice), 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+
+                    <td
+                      th:text="${p.warrantyMonths > 0 ? p.warrantyMonths + ' mos' : 'None'}"
+                    >
+                      12 mos
+                    </td>
+
+                    <td>
+                      <span th:if="${p.active}" class="badge badge-success"
+                        >Active</span
+                      >
+                      <span th:unless="${p.active}" class="badge badge-muted"
+                        >Inactive</span
+                      >
+                    </td>
+
+                    <td>
+                      <div style="display: flex; gap: 6px; align-items: center">
+                        <a
+                          th:href="@{/dashboard/products/{id}/edit(id=${p.id})}"
+                          class="btn btn-outline btn-sm"
+                          >Edit</a
+                        >
+
+                        <!--
+                                            Soft-Delete / Reactivate Toggle:
+                                            Uses POST (never GET) so mutating state is protected by Spring Security CSRF.
+                                            Deactivating hides the product from POS & Online Store while keeping past invoices intact.
+                                        -->
+                        <form
+                          th:action="@{/dashboard/products/{id}/toggle(id=${p.id})}"
+                          method="post"
+                          style="display: inline"
+                        >
+                          <button
+                            type="submit"
+                            class="btn btn-sm"
+                            th:classappend="${p.active} ? 'btn-danger-soft' : 'btn-success'"
+                            th:text="${p.active} ? 'Deactivate' : 'Reactivate'"
+                          >
+                            Toggle
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const input = document.getElementById("catalogSearchInput");
+        const rows = Array.from(
+          document.querySelectorAll("#productsTable tbody tr"),
+        );
+        if (!input || !rows.length) return;
+
+        input.addEventListener("input", () => {
+          const term = input.value.trim().toLowerCase();
+          rows.forEach((row) => {
+            const haystack = row.dataset.search || "";
+            row.style.display = !term || haystack.includes(term) ? "" : "none";
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

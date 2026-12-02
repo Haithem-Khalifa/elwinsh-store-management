@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Owner Control Center — El Winsh Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <!-- Reusable Sidebar (`owner` tab highlighted — visible ONLY to ROLE_OWNER) -->
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('owner', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar(
+            'Owner Control Center',
+            'Global Store Settings &amp; Multi-Branch Executive Report (Owner Exclusive)',
+            ${currentUser},
+            null,
+            null,
+            null,
+            null,
+            null
+        )}"
+        ></div>
+
+        <main class="dash-content">
+          <!-- One-time Flash Alerts from OwnerController -->
+          <div
+            th:if="${successMessage}"
+            class="flash-alert flash-success"
+            th:text="${successMessage}"
+          >
+            Success
+          </div>
+          <div
+            th:if="${errorMessage}"
+            class="flash-alert flash-error"
+            th:text="${errorMessage}"
+          >
+            Error
+          </div>
+
+          <!-- =========================================================
+                 SECTION 1: Editable Global Store Settings (`store_settings`)
+                 ========================================================= -->
+          <section class="panel" style="max-width: 960px">
+            <div class="panel-header">
+              <h2>Global Store Settings</h2>
+              <span class="badge badge-info"
+                >Applies Live Across All 3 Branches</span
+              >
+            </div>
+
+            <!--
+                    Updates the 4 key-value rows in MariaDB's `store_settings` table.
+                    Because `PosService` and `DashboardService` read these settings directly from MariaDB,
+                    changes apply immediately to the next POS checkout and Dashboard alert with zero restart.
+                -->
+            <form
+              th:action="@{/dashboard/owner/settings}"
+              th:object="${settingsForm}"
+              method="post"
+              class="form-stack"
+            >
+              <div class="form-grid-2">
+                <div class="field-group">
+                  <label for="taxRate">VAT / Sales Tax Rate (%) *</label>
+                  <input
+                    type="number"
+                    id="taxRate"
+                    th:field="*{taxRate}"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    required
+                  />
+                  <div class="field-hint">
+                    Applied to new POS checkouts only — past invoices keep their
+                    frozen <code>tax_rate_applied</code> snapshot.
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="slowMovingDays"
+                    >Slow-Moving Alert Threshold (Days) *</label
+                  >
+                  <input
+                    type="number"
+                    id="slowMovingDays"
+                    th:field="*{slowMovingDays}"
+                    min="1"
+                    max="365"
+                    required
+                  />
+                  <div class="field-hint">
+                    In-stock items with no sales for this many days (or never
+                    sold) appear under Slow-Moving Alerts.
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field-group">
+                  <label for="receiptFooterEn"
+                    >Printed Receipt Footer (English) *</label
+                  >
+                  <input
+                    type="text"
+                    id="receiptFooterEn"
+                    th:field="*{receiptFooterEn}"
+                    maxlength="255"
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="receiptFooterAr"
+                    >Printed Receipt Footer (Arabic) *</label
+                  >
+                  <input
+                    type="text"
+                    id="receiptFooterAr"
+                    th:field="*{receiptFooterAr}"
+                    dir="rtl"
+                    maxlength="255"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div
+                style="
+                  display: flex;
+                  justify-content: flex-end;
+                  padding-top: 4px;
+                "
+              >
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  style="padding: 10px 22px"
+                >
+                  Save Global Settings
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- =========================================================
+                 SECTION 2: 3-Branch Executive Performance Report
+                 ========================================================= -->
+          <section class="panel">
+            <div class="panel-header">
+              <h2>3-Branch Performance Comparison</h2>
+
+              <!-- Period filter keeps OWNER on `/dashboard/owner/settings` while switching time windows -->
+              <div class="period-bar">
+                <a
+                  th:href="@{/dashboard/owner/settings(period='today')}"
+                  class="tab-pill"
+                  th:classappend="${selectedPeriod == 'today'} ? 'active'"
+                  >Today</a
+                >
+                <a
+                  th:href="@{/dashboard/owner/settings(period='7d')}"
+                  class="tab-pill"
+                  th:classappend="${selectedPeriod == '7d'} ? 'active'"
+                  >7 Days</a
+                >
+                <a
+                  th:href="@{/dashboard/owner/settings(period='30d')}"
+                  class="tab-pill"
+                  th:classappend="${selectedPeriod == '30d'} ? 'active'"
+                  >30 Days</a
+                >
+                <a
+                  th:href="@{/dashboard/owner/settings(period='all')}"
+                  class="tab-pill"
+                  th:classappend="${selectedPeriod == 'all'} ? 'active'"
+                  >All Time</a
+                >
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Branch</th>
+                    <th>POS Orders</th>
+                    <th>POS Revenue</th>
+                    <th>Repair Revenue</th>
+                    <th>Total Revenue</th>
+                    <th>Est. Gross Profit</th>
+                    <th>Low-Stock Items</th>
+                    <th>Quick Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr th:each="row : ${branchComparisons}">
+                    <td>
+                      <strong th:text="${row.branchNameEn}">Branch</strong>
+                    </td>
+                    <td th:text="${row.salesCount}">0</td>
+                    <td
+                      th:text="${#numbers.formatDecimal(row.salesRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                    >
+                      0.00
+                    </td>
+                    <td
+                      th:text="${#numbers.formatDecimal(row.repairRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                    >
+                      0.00
+                    </td>
+                    <td>
+                      <strong
+                        style="color: #1d4ed8"
+                        th:text="${#numbers.formatDecimal(row.totalRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+                    <td>
+                      <strong
+                        style="color: #15803d"
+                        th:text="${#numbers.formatDecimal(row.estimatedProfit, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+                    <td>
+                      <span
+                        th:if="${row.lowStockCount > 0}"
+                        class="badge badge-danger"
+                        th:text="${row.lowStockCount + ' low'}"
+                        >0</span
+                      >
+                      <span
+                        th:if="${row.lowStockCount == 0}"
+                        class="badge badge-success"
+                        >Healthy</span
+                      >
+                    </td>
+                    <td>
+                      <div style="display: flex; gap: 6px">
+                        <a
+                          th:href="@{/dashboard(branchId=${row.branchId}, period=${selectedPeriod})}"
+                          class="btn btn-outline btn-sm"
+                          >KPIs</a
+                        >
+                        <a
+                          th:href="@{/dashboard/inventory(branchId=${row.branchId}, tab='low')}"
+                          class="btn btn-outline btn-sm"
+                          >Stock</a
+                        >
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

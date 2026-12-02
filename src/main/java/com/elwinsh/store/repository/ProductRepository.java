@@ -24,12 +24,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @Query(
             "SELECT p FROM Product p JOIN FETCH p.category WHERE p.active = true ORDER BY p.nameEn"
-                + " ASC")
+                    + " ASC")
     List<Product> findAllActiveWithCategory();
 
     @Query(
             "SELECT p FROM Product p JOIN FETCH p.category WHERE p.active = true AND p.category.id"
-                + " = :categoryId ORDER BY p.nameEn ASC")
+                    + " = :categoryId ORDER BY p.nameEn ASC")
     List<Product> findActiveByCategoryId(@Param("categoryId") Long categoryId);
 
     // Loads one product + its category in 1 query for `/store/products/{id}`
@@ -57,4 +57,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                     + "ORDER BY p.nameEn ASC")
     List<Product> searchActiveProducts(
             @Param("categoryId") Long categoryId, @Param("query") String query);
+
+    // Management catalog table: loads ALL products (both active and soft-deleted/inactive) with
+    // their category
+    // so Managers/Owner can reactivate discontinued products without touching MariaDB manually.
+    @Query("SELECT p FROM Product p JOIN FETCH p.category ORDER BY p.active DESC, p.nameEn ASC")
+    List<Product> findAllWithCategoryForManagement();
 }

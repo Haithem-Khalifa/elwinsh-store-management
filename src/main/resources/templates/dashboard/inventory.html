@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Inventory &amp; Stock Alerts — El Winsh Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('inventory', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <!-- `extraParamName='tab'` keeps the user on Low Stock or Slow Moving when OWNER switches branches -->
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar(
+            'Inventory &amp; Stock Alerts',
+            ${scopeName},
+            ${currentUser},
+            ${allBranches},
+            ${selectedBranchId},
+            '/dashboard/inventory',
+            'tab',
+            ${activeTab}
+        )}"
+        ></div>
+
+        <main class="dash-content">
+          <!-- One-time Flash Alerts from DashboardController.updateInventory -->
+          <div
+            th:if="${successMessage}"
+            class="flash-alert flash-success"
+            th:text="${successMessage}"
+          >
+            Success
+          </div>
+          <div
+            th:if="${errorMessage}"
+            class="flash-alert flash-error"
+            th:text="${errorMessage}"
+          >
+            Error
+          </div>
+
+          <!-- Tabs + Instant Client-Side Search Box -->
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 12px;
+              flex-wrap: wrap;
+            "
+          >
+            <div class="tab-bar">
+              <a
+                th:href="@{/dashboard/inventory(tab='all', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${activeTab == 'all'} ? 'active'"
+              >
+                All Active Stock (<span th:text="${allCount}">0</span>)
+              </a>
+              <a
+                th:href="@{/dashboard/inventory(tab='low', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${activeTab == 'low'} ? 'active'"
+              >
+                Low Stock (<span th:text="${lowCount}">0</span>)
+              </a>
+              <a
+                th:href="@{/dashboard/inventory(tab='slow', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${activeTab == 'slow'} ? 'active'"
+              >
+                Slow-Moving &ge;<span th:text="${slowMovingDays}">30</span>d
+                (<span th:text="${slowCount}">0</span>)
+              </a>
+            </div>
+
+            <input
+              type="text"
+              id="inventoryFilterInput"
+              class="select-control"
+              style="min-width: 280px; font-weight: 400"
+              placeholder="Filter table by SKU, model, or brand..."
+            />
+          </div>
+
+          <section class="panel">
+            <div th:if="${#lists.isEmpty(inventoryList)}" class="empty-box">
+              No inventory rows match this alert tab.
+            </div>
+
+            <!--
+                    IMPORTANT (`open-in-view=false`):
+                    Low-stock and slow-moving repository queries fetch `bi.product` and `bi.branch`
+                    (not `product.category`), so we render SKU, name, brand, and branch safely across all 3 tabs.
+                -->
+            <div th:if="${!#lists.isEmpty(inventoryList)}" class="table-wrap">
+              <table class="data-table" id="inventoryTable">
+                <thead>
+                  <tr>
+                    <th>Product &amp; SKU</th>
+                    <th th:if="${selectedBranchId == null}">Branch</th>
+                    <th>Status</th>
+                    <th>Last Sold</th>
+                    <th>Update Qty &amp; Reorder Level</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    th:each="bi : ${inventoryList}"
+                    th:attr="data-search=${(bi.product.sku + ' ' + bi.product.nameEn + ' ' + bi.product.brand + ' ' + bi.branch.nameEn).toLowerCase()}"
+                  >
+                    <td>
+                      <strong th:text="${bi.product.nameEn}"
+                        >Product Name</strong
+                      >
+                      <div
+                        style="font-size: 0.78rem; color: #64748b"
+                        th:text="${bi.product.sku + ' • ' + bi.product.brand}"
+                      >
+                        SKU • Brand
+                      </div>
+                    </td>
+
+                    <td th:if="${selectedBranchId == null}">
+                      <span
+                        class="badge badge-info"
+                        th:text="${bi.branch.nameEn}"
+                        >Branch</span
+                      >
+                    </td>
+
+                    <td>
+                      <span
+                        th:if="${bi.quantity == 0}"
+                        class="badge badge-danger"
+                        >Out of Stock</span
+                      >
+                      <span
+                        th:if="${bi.quantity > 0 and bi.lowStock}"
+                        class="badge badge-warning"
+                        th:text="${'Low (' + bi.quantity + ' left)'}"
+                        >Low</span
+                      >
+                      <span
+                        th:if="${bi.quantity > 0 and !bi.lowStock}"
+                        class="badge badge-success"
+                        th:text="${'Healthy (' + bi.quantity + ')'}"
+                        >Healthy</span
+                      >
+                    </td>
+
+                    <td
+                      style="font-size: 0.84rem; color: #64748b"
+                      th:text="${bi.lastSoldAt != null ? #temporals.format(bi.lastSoldAt, 'dd MMM yyyy') : 'Never sold'}"
+                    >
+                      Never sold
+                    </td>
+
+                    <td>
+                      <!--
+                                        Inline Restock POST Form:
+                                        `th:action` injects the hidden Spring Security `_csrf` token automatically.
+                                        `returnBranchId` & `returnTab` tell DashboardController which tab to redirect back to.
+                                    -->
+                      <form
+                        th:action="@{/dashboard/inventory/{id}/update(id=${bi.id})}"
+                        method="post"
+                        class="inline-stock-form"
+                      >
+                        <input
+                          th:if="${selectedBranchId != null}"
+                          type="hidden"
+                          name="returnBranchId"
+                          th:value="${selectedBranchId}"
+                        />
+                        <input
+                          type="hidden"
+                          name="returnTab"
+                          th:value="${activeTab}"
+                        />
+
+                        <label
+                          style="
+                            font-size: 0.74rem;
+                            color: #64748b;
+                            font-weight: 700;
+                          "
+                          >Qty:</label
+                        >
+                        <input
+                          type="number"
+                          name="quantity"
+                          min="0"
+                          required
+                          th:value="${bi.quantity}"
+                          class="stock-num-input"
+                          aria-label="Stock Quantity"
+                        />
+
+                        <label
+                          style="
+                            font-size: 0.74rem;
+                            color: #64748b;
+                            font-weight: 700;
+                          "
+                          >Min:</label
+                        >
+                        <input
+                          type="number"
+                          name="reorderLevel"
+                          min="0"
+                          required
+                          th:value="${bi.reorderLevel}"
+                          class="stock-num-input"
+                          aria-label="Reorder Level"
+                        />
+
+                        <button type="submit" class="btn btn-primary btn-sm">
+                          Save
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Lightweight client-side table filter (zero extra DB queries while typing) -->
+    <script>
+      (() => {
+        const input = document.getElementById("inventoryFilterInput");
+        const rows = Array.from(
+          document.querySelectorAll("#inventoryTable tbody tr"),
+        );
+        if (!input || !rows.length) return;
+
+        input.addEventListener("input", () => {
+          const term = input.value.trim().toLowerCase();
+          rows.forEach((row) => {
+            const haystack = row.dataset.search || "";
+            row.style.display = !term || haystack.includes(term) ? "" : "none";
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

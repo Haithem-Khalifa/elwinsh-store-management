@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Overview &amp; Analytics — El Winsh Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <!-- Reusable Dark Sidebar (`overview` tab highlighted) -->
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('overview', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <!--
+            Reusable Topbar:
+            Passes `extraParamName='period'` and `extraParamValue=${selectedPeriod}` so when OWNER
+            switches between "All 3 Branches" and a single branch, their active date window is preserved.
+        -->
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar('Overview & Analytics', ${scopeName}, ${currentUser},${allBranches}, ${selectedBranchId}, '/dashboard', 'period',${selectedPeriod})}"
+        ></div>
+
+        <main class="dash-content">
+          <!-- Date Window Selector (preserves OWNER's selected branchId in the URL) -->
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 12px;
+              flex-wrap: wrap;
+            "
+          >
+            <div class="period-bar">
+              <span style="font-size: 0.8rem; font-weight: 700; color: #64748b"
+                >TIME WINDOW:</span
+              >
+              <a
+                th:href="@{/dashboard(period='today', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${selectedPeriod == 'today'} ? 'active'"
+                >Today</a
+              >
+              <a
+                th:href="@{/dashboard(period='7d', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${selectedPeriod == '7d'} ? 'active'"
+                >Last 7 Days</a
+              >
+              <a
+                th:href="@{/dashboard(period='30d', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${selectedPeriod == '30d'} ? 'active'"
+                >Last 30 Days</a
+              >
+              <a
+                th:href="@{/dashboard(period='all', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="tab-pill"
+                th:classappend="${selectedPeriod == 'all'} ? 'active'"
+                >All Time</a
+              >
+            </div>
+
+            <div style="display: flex; gap: 8px">
+              <a
+                th:href="@{/dashboard/inventory(tab='low', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="btn btn-outline"
+                >Manage Stock</a
+              >
+              <a th:href="@{/dashboard/products/new}" class="btn btn-primary"
+                >+ Add Product</a
+              >
+            </div>
+          </div>
+
+          <!-- Row 1: Primary Financial KPI Cards -->
+          <section class="kpi-grid">
+            <div class="kpi-card accent-blue">
+              <span class="kpi-label">Total Revenue</span>
+              <div
+                class="kpi-value"
+                th:text="${#numbers.formatDecimal(summary.totalRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >
+                0.00 EGP
+              </div>
+              <span
+                class="kpi-sub"
+                th:text="${'POS: ' + #numbers.formatDecimal(summary.salesRevenue, 1, 'COMMA', 2, 'POINT') + ' • Repairs: ' + #numbers.formatDecimal(summary.repairRevenue, 1, 'COMMA', 2, 'POINT')}"
+              >
+                Breakdown
+              </span>
+            </div>
+
+            <div class="kpi-card accent-green">
+              <span class="kpi-label">Estimated Gross Profit</span>
+              <div
+                class="kpi-value"
+                th:text="${#numbers.formatDecimal(summary.estimatedProfit, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >
+                0.00 EGP
+              </div>
+              <span class="kpi-sub"
+                >Retail margin (price &minus; cost) + repair service fees</span
+              >
+            </div>
+
+            <div class="kpi-card accent-blue">
+              <span class="kpi-label">Completed POS Sales</span>
+              <div class="kpi-value" th:text="${summary.salesCount}">0</div>
+              <span
+                class="kpi-sub"
+                th:text="${'Avg. Order Value: ' + #numbers.formatDecimal(summary.averageOrderValue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >
+                AOV
+              </span>
+            </div>
+
+            <div class="kpi-card accent-amber">
+              <span class="kpi-label">Active Repair Queue</span>
+              <div class="kpi-value" th:text="${summary.activeRepairsCount}">
+                0
+              </div>
+              <span
+                class="kpi-sub"
+                th:text="${summary.completedRepairsCount + ' completed in selected window'}"
+                >0 completed</span
+              >
+            </div>
+
+            <div class="kpi-card accent-red">
+              <span class="kpi-label">Stock Alerts</span>
+              <div
+                class="kpi-value"
+                th:text="${summary.lowStockCount + ' Low'}"
+              >
+                0 Low
+              </div>
+              <span
+                class="kpi-sub"
+                th:text="${summary.slowMovingCount + ' slow-moving (' + summary.slowMovingDaysThreshold + '+ days)'}"
+              >
+                0 slow-moving
+              </span>
+            </div>
+          </section>
+
+          <!-- OWNER-ONLY: Side-by-Side 3-Branch Performance Comparison Table -->
+          <section th:if="${branchComparisons != null}" class="panel">
+            <div class="panel-header">
+              <h2>3-Branch Performance Comparison</h2>
+              <a
+                th:href="@{/dashboard/owner/settings(period=${selectedPeriod})}"
+                class="btn btn-outline btn-sm"
+              >
+                Owner Settings &rarr;
+              </a>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Branch</th>
+                    <th>POS Orders</th>
+                    <th>POS Revenue</th>
+                    <th>Repair Revenue</th>
+                    <th>Total Revenue</th>
+                    <th>Est. Gross Profit</th>
+                    <th>Low-Stock Alerts</th>
+                    <th>Drill Down</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr th:each="row : ${branchComparisons}">
+                    <td>
+                      <strong th:text="${row.branchNameEn}">Branch</strong>
+                    </td>
+                    <td th:text="${row.salesCount}">0</td>
+                    <td
+                      th:text="${#numbers.formatDecimal(row.salesRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                    >
+                      0.00
+                    </td>
+                    <td
+                      th:text="${#numbers.formatDecimal(row.repairRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                    >
+                      0.00
+                    </td>
+                    <td>
+                      <strong
+                        style="color: #1d4ed8"
+                        th:text="${#numbers.formatDecimal(row.totalRevenue, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+                    <td>
+                      <strong
+                        style="color: #15803d"
+                        th:text="${#numbers.formatDecimal(row.estimatedProfit, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+                    <td>
+                      <span
+                        th:if="${row.lowStockCount > 0}"
+                        class="badge badge-danger"
+                        th:text="${row.lowStockCount + ' items'}"
+                        >0</span
+                      >
+                      <span
+                        th:if="${row.lowStockCount == 0}"
+                        class="badge badge-success"
+                        >Healthy</span
+                      >
+                    </td>
+                    <td></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

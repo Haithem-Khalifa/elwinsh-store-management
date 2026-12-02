@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Staff Accounts — El Winsh Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <!-- Reusable Sidebar (`staff` tab highlighted) -->
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('staff', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <!--
+            Reusable Topbar:
+            - OWNER gets the branch filter dropdown ("All 3 Branches" or specific branch).
+            - MANAGER sees their locked branch badge and only views/manages staff in their own branch.
+        -->
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar(
+            'Staff Accounts',
+            ${scopeName},
+            ${currentUser},
+            ${allBranches},
+            ${selectedBranchId},
+            '/dashboard/staff',
+            null,
+            null
+        )}"
+        ></div>
+
+        <main class="dash-content">
+          <!-- One-time Flash Alerts from DashboardController -->
+          <div
+            th:if="${successMessage}"
+            class="flash-alert flash-success"
+            th:text="${successMessage}"
+          >
+            Success
+          </div>
+          <div
+            th:if="${errorMessage}"
+            class="flash-alert flash-error"
+            th:text="${errorMessage}"
+          >
+            Error
+          </div>
+
+          <div class="split-staff">
+            <!-- LEFT COLUMN: Staff Directory Table -->
+            <section class="panel">
+              <div class="panel-header">
+                <h2>
+                  Staff Directory (<span th:text="${#lists.size(staffList)}"
+                    >0</span
+                  >)
+                </h2>
+                <span style="font-size: 0.8rem; color: #64748b">
+                  Deactivated accounts are blocked immediately at login
+                </span>
+              </div>
+
+              <div th:if="${#lists.isEmpty(staffList)}" class="empty-box">
+                No staff accounts found in this branch scope.
+              </div>
+
+              <div th:if="${!#lists.isEmpty(staffList)}" class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Staff Member</th>
+                      <th>Role</th>
+                      <th>Branch</th>
+                      <th>Status</th>
+                      <th>Access Control</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!--
+                                    `th:with` computes UI permissions per row (also strictly enforced server-side
+                                    inside `DashboardService.toggleStaffActive`):
+                                      - Nobody can deactivate their own currently logged-in account (`isSelf`).
+                                      - MANAGER can only toggle CASHIER/TECHNICIAN, never another MANAGER or OWNER.
+                                -->
+                    <tr
+                      th:each="u : ${staffList}"
+                      th:with="isSelf=${u.id == currentUser.id},
+                                             canToggle=${!isSelf and (currentUser.role.name() == 'OWNER' or (u.role.name() != 'OWNER' and u.role.name() != 'MANAGER'))}"
+                      th:style="${!u.active} ? 'opacity: 0.65; background: #f8fafc;' : ''"
+                    >
+                      <td>
+                        <strong th:text="${u.fullName}">Full Name</strong>
+                        <div style="font-size: 0.78rem; color: #64748b">
+                          @<span th:text="${u.username}">username</span>
+                          <span
+                            th:if="${u.email != null and !u.email.isBlank()}"
+                            th:text="${' • ' + u.email}"
+                          ></span>
+                        </div>
+                      </td>
+
+                      <td>
+                        <span
+                          class="badge"
+                          th:classappend="${u.role.name() == 'OWNER'} ? 'badge-danger' : (${u.role.name() == 'MANAGER'} ? 'badge-info' : (${u.role.name() == 'TECHNICIAN'} ? 'badge-warning' : 'badge-success'))"
+                          th:text="${u.role}"
+                          >ROLE</span
+                        >
+                      </td>
+
+                      <!-- Safe because UserRepository uses `LEFT JOIN FETCH u.branch` (OWNER has branch == null) -->
+                      <td
+                        th:text="${u.branch != null ? u.branch.nameEn : 'All Branches'}"
+                      >
+                        Branch
+                      </td>
+
+                      <td>
+                        <span th:if="${u.active}" class="badge badge-success"
+                          >Active</span
+                        >
+                        <span th:unless="${u.active}" class="badge badge-muted"
+                          >Disabled</span
+                        >
+                      </td>
+
+                      <td>
+                        <span th:if="${isSelf}" class="badge badge-info"
+                          >Current Session</span
+                        >
+
+                        <span
+                          th:if="${!isSelf and !canToggle}"
+                          style="
+                            font-size: 0.78rem;
+                            color: #94a3b8;
+                            font-weight: 600;
+                          "
+                        >
+                          Owner Only
+                        </span>
+
+                        <!--
+                                            POST form (protected by Spring Security `_csrf` via `th:action`)
+                                            flips `users.active` -> immediately checked by `CustomUserDetails.isEnabled()`.
+                                        -->
+                        <form
+                          th:if="${canToggle}"
+                          th:action="@{/dashboard/staff/{id}/toggle(id=${u.id})}"
+                          method="post"
+                          style="display: inline"
+                        >
+                          <button
+                            type="submit"
+                            class="btn btn-sm"
+                            th:classappend="${u.active} ? 'btn-danger-soft' : 'btn-success'"
+                            th:text="${u.active} ? 'Deactivate' : 'Reactivate'"
+                          >
+                            Toggle
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- RIGHT COLUMN: Create New Staff Account Form -->
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Create Staff Account</h2>
+              </div>
+
+              <!--
+                        `th:object="${staffForm}"` binds inputs to `StaffCreateRequest`.
+                        `DashboardService` hashes the plain password with BCrypt before saving.
+                    -->
+              <form
+                th:action="@{/dashboard/staff/new}"
+                th:object="${staffForm}"
+                method="post"
+                class="form-stack"
+              >
+                <div class="field-group">
+                  <label for="fullName">Full Name *</label>
+                  <input
+                    type="text"
+                    id="fullName"
+                    th:field="*{fullName}"
+                    placeholder="e.g., Ahmed Hassan"
+                    required
+                  />
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field-group">
+                    <label for="username">Username *</label>
+                    <input
+                      type="text"
+                      id="username"
+                      th:field="*{username}"
+                      placeholder="e.g., cashier2"
+                      autocomplete="off"
+                      required
+                    />
+                    <div class="field-hint">
+                      Saved in lowercase; used for login.
+                    </div>
+                  </div>
+
+                  <div class="field-group">
+                    <label for="password">Initial Password *</label>
+                    <input
+                      type="password"
+                      id="password"
+                      th:field="*{password}"
+                      placeholder="Min 6 characters"
+                      minlength="6"
+                      autocomplete="new-password"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="email">Email (Optional)</label>
+                  <input
+                    type="email"
+                    id="email"
+                    th:field="*{email}"
+                    placeholder="staff@elwinsh.com"
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="roleSelect">Role *</label>
+                  <!--
+                                `allowedRoles` is filtered by DashboardController:
+                                - MANAGER sees ONLY [CASHIER, TECHNICIAN]
+                                - OWNER sees [CASHIER, TECHNICIAN, MANAGER, OWNER]
+                            -->
+                  <select id="roleSelect" th:field="*{role}" required>
+                    <option
+                      th:each="r : ${allowedRoles}"
+                      th:value="${r}"
+                      th:text="${r}"
+                    >
+                      ROLE
+                    </option>
+                  </select>
+                </div>
+
+                <!-- OWNER selects which branch the new employee works in (auto-disabled if role == OWNER) -->
+                <div
+                  th:if="${currentUser.role.name() == 'OWNER'}"
+                  class="field-group"
+                  id="branchFieldGroup"
+                >
+                  <label for="branchIdSelect">Assigned Branch *</label>
+                  <select id="branchIdSelect" th:field="*{branchId}" required>
+                    <option value="">-- Select Branch --</option>
+                    <option
+                      th:each="b : ${allBranches}"
+                      th:value="${b.id}"
+                      th:text="${b.nameEn}"
+                    >
+                      Branch
+                    </option>
+                  </select>
+                  <div
+                    id="ownerBranchHint"
+                    class="field-hint"
+                    style="display: none; color: #1d4ed8; font-weight: 600"
+                  >
+                    OWNER accounts oversee all 3 branches (no single branch
+                    assigned).
+                  </div>
+                </div>
+
+                <!-- MANAGER sees a read-only notice confirming the new account is locked to their branch -->
+                <div
+                  th:if="${currentUser.role.name() == 'MANAGER'}"
+                  class="field-group"
+                >
+                  <label>Assigned Branch</label>
+                  <input
+                    type="text"
+                    th:value="${currentUser.branchNameEn}"
+                    disabled
+                    style="
+                      background: #f1f5f9;
+                      color: #475569;
+                      font-weight: 600;
+                    "
+                  />
+                  <div class="field-hint">
+                    Branch Managers create staff strictly for their own branch.
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  style="width: 100%; padding: 10px"
+                >
+                  Create Staff Account
+                </button>
+              </form>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!--
+    UI Convenience for OWNER:
+    When OWNER picks Role = OWNER, disable and clear the Branch dropdown because OWNER accounts
+    have `branch_id = NULL` in MariaDB. Re-enable & require it for Cashier/Technician/Manager.
+-->
+    <script>
+      (() => {
+        const roleSelect = document.getElementById("roleSelect");
+        const branchSelect = document.getElementById("branchIdSelect");
+        const ownerHint = document.getElementById("ownerBranchHint");
+        if (!roleSelect || !branchSelect) return;
+
+        function syncBranchRequirement() {
+          const isOwnerRole = roleSelect.value === "OWNER";
+          branchSelect.disabled = isOwnerRole;
+          branchSelect.required = !isOwnerRole;
+          if (isOwnerRole) {
+            branchSelect.value = "";
+          }
+          if (ownerHint) {
+            ownerHint.style.display = isOwnerRole ? "block" : "none";
+          }
+        }
+
+        roleSelect.addEventListener("change", syncBranchRequirement);
+        syncBranchRequirement();
+      })();
+    </script>
+  </body>
+</html>

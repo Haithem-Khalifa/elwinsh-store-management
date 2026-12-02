@@ -48,8 +48,8 @@ public interface BranchInventoryRepository extends JpaRepository<BranchInventory
     // (Owner)
     @Query(
             "SELECT bi FROM BranchInventory bi JOIN FETCH bi.product JOIN FETCH bi.branch WHERE"
-                + " bi.branch.id = :branchId AND bi.quantity <= bi.reorderLevel ORDER BY"
-                + " bi.quantity ASC")
+                    + " bi.branch.id = :branchId AND bi.quantity <= bi.reorderLevel ORDER BY"
+                    + " bi.quantity ASC")
     List<BranchInventory> findLowStockByBranch(@Param("branchId") Long branchId);
 
     @Query(
@@ -69,6 +69,21 @@ public interface BranchInventoryRepository extends JpaRepository<BranchInventory
 
     @Query(
             "SELECT bi FROM BranchInventory bi JOIN FETCH bi.product JOIN FETCH bi.branch WHERE"
-                + " bi.quantity > 0 AND (bi.lastSoldAt IS NULL OR bi.lastSoldAt < :cutoffDate)")
+                    + " bi.quantity > 0 AND (bi.lastSoldAt IS NULL OR bi.lastSoldAt < :cutoffDate)")
     List<BranchInventory> findAllSlowMoving(@Param("cutoffDate") LocalDateTime cutoffDate);
+
+    // Management inventory table: loads stock rows with branch, product, and category in ONE query.
+    // Supports optional `:branchId` (null = Owner viewing all 3 branches; non-null = single
+    // branch).
+    @Query(
+            "SELECT bi FROM BranchInventory bi JOIN FETCH bi.branch JOIN FETCH bi.product p JOIN"
+                + " FETCH p.category WHERE p.active = true AND (:branchId IS NULL OR bi.branch.id ="
+                + " :branchId) ORDER BY bi.branch.id ASC, p.nameEn ASC")
+    List<BranchInventory> findInventoryForManagement(@Param("branchId") Long branchId);
+
+    // Loads one inventory row + its branch & product for authorized restock / reorder-level updates
+    @Query(
+            "SELECT bi FROM BranchInventory bi JOIN FETCH bi.branch JOIN FETCH bi.product WHERE"
+                + " bi.id = :id")
+    Optional<BranchInventory> findByIdWithBranchAndProduct(@Param("id") Long id);
 }

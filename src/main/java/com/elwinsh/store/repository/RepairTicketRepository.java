@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,4 +57,26 @@ public interface RepairTicketRepository extends JpaRepository<RepairTicket, Long
 
     // Guard check when generating a new unique tracking code
     boolean existsByTrackingCode(String trackingCode);
+
+    // Loads completed repairs in a date window for Dashboard repair revenue KPIs (branchId = null
+    // -> all branches)
+    @Query(
+            "SELECT r FROM RepairTicket r JOIN FETCH r.branch "
+                    + "WHERE r.status = :status "
+                    + "AND (:branchId IS NULL OR r.branch.id = :branchId) "
+                    + "AND r.completedAt >= :start AND r.completedAt <= :end")
+    List<RepairTicket> findCompletedForAnalytics(
+            @Param("status") RepairStatus status,
+            @Param("branchId") Long branchId,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
+    // Lightweight SQL COUNT for the "Active Repairs" KPI card (avoids loading full ticket rows just
+    // to count them)
+    @Query(
+            "SELECT COUNT(r) FROM RepairTicket r "
+                    + "WHERE r.status IN :statuses "
+                    + "AND (:branchId IS NULL OR r.branch.id = :branchId)")
+    long countByStatusInAndOptionalBranch(
+            @Param("statuses") List<RepairStatus> statuses, @Param("branchId") Long branchId);
 }

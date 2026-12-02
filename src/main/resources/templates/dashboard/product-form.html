@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title
+      th:text="${(isEdit ? 'Edit Product' : 'Add New Product') + ' — El Winsh Dashboard'}"
+    >
+      Product Form
+    </title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <div
+        th:replace="~{fragments/dashboard-layout :: sidebar('products', ${currentUser})}"
+      ></div>
+
+      <div class="dash-main">
+        <div
+          th:replace="~{fragments/dashboard-layout :: topbar(
+            ${isEdit ? 'Edit Product' : 'Add New Product'},
+            ${isEdit ? 'Update master catalog pricing, warranty, or specifications' : 'New products automatically receive 0-stock inventory rows across all 3 branches'},
+            ${currentUser},
+            null,
+            null,
+            null,
+            null,
+            null
+        )}"
+        ></div>
+
+        <main class="dash-content" style="max-width: 960px">
+          <div>
+            <a th:href="@{/dashboard/products}" class="btn btn-outline"
+              >&larr; Back to Product Catalog</a
+            >
+          </div>
+
+          <div
+            th:if="${errorMessage}"
+            class="flash-alert flash-error"
+            th:text="${errorMessage}"
+          >
+            Error
+          </div>
+
+          <section class="panel">
+            <!--
+                    Single Dual-Mode Form Template:
+                    - `th:action="@{${formAction}}"` points to `/dashboard/products/new` OR `/dashboard/products/{id}/edit`
+                    - `th:object="${productForm}"` binds every `th:field="*{...}"` to `ProductFormDto`
+                    - Automatically includes Spring Security's hidden `_csrf` token
+                -->
+            <form
+              th:action="@{${formAction}}"
+              th:object="${productForm}"
+              method="post"
+              class="form-stack"
+            >
+              <div class="form-grid-3">
+                <div class="field-group">
+                  <label for="sku">SKU (Unique Code) *</label>
+                  <input
+                    type="text"
+                    id="sku"
+                    th:field="*{sku}"
+                    placeholder="e.g., PHN-SAM-S26"
+                    required
+                  />
+                  <div class="field-hint">
+                    Automatically saved in UPPERCASE.
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="brand">Brand *</label>
+                  <input
+                    type="text"
+                    id="brand"
+                    th:field="*{brand}"
+                    placeholder="e.g., Samsung, Apple, Anker"
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="categoryId">Category *</label>
+                  <select id="categoryId" th:field="*{categoryId}" required>
+                    <option value="">-- Select Category --</option>
+                    <option
+                      th:each="cat : ${categories}"
+                      th:value="${cat.id}"
+                      th:text="${cat.nameEn}"
+                    >
+                      Category
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field-group">
+                  <label for="nameEn">Product Name (English) *</label>
+                  <input
+                    type="text"
+                    id="nameEn"
+                    th:field="*{nameEn}"
+                    placeholder="e.g., Samsung Galaxy A55 5G (256GB)"
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="nameAr">Product Name (Arabic — Optional)</label>
+                  <input
+                    type="text"
+                    id="nameAr"
+                    th:field="*{nameAr}"
+                    dir="rtl"
+                    placeholder="مثال: سامسونج جلاكسي A55"
+                  />
+                </div>
+              </div>
+
+              <div class="form-grid-3">
+                <div class="field-group">
+                  <label for="priceInput">Selling Price (EGP) *</label>
+                  <input
+                    type="number"
+                    id="priceInput"
+                    th:field="*{price}"
+                    step="0.01"
+                    min="0"
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="costPriceInput"
+                    >Wholesale Cost Price (EGP) *</label
+                  >
+                  <input
+                    type="number"
+                    id="costPriceInput"
+                    th:field="*{costPrice}"
+                    step="0.01"
+                    min="0"
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="warrantyMonths"
+                    >Warranty Duration (Months) *</label
+                  >
+                  <input
+                    type="number"
+                    id="warrantyMonths"
+                    th:field="*{warrantyMonths}"
+                    min="0"
+                    max="60"
+                    required
+                  />
+                  <div class="field-hint">
+                    Use 0 for non-warranted items (cases, screen protectors).
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Unit Profit Preview (computed client-side as manager types Selling vs. Cost price) -->
+              <div
+                id="marginPreviewBox"
+                style="
+                  background: #f8fafc;
+                  border: 1px solid #e2e8f0;
+                  border-radius: 8px;
+                  padding: 10px 14px;
+                  font-size: 0.88rem;
+                  display: flex;
+                  justify-content: space-between;
+                "
+              >
+                <span style="color: #64748b; font-weight: 600"
+                  >Estimated Unit Profit Margin:</span
+                >
+                <strong id="marginPreviewValue" style="color: #15803d"
+                  >0.00 EGP</strong
+                >
+              </div>
+
+              <div class="field-group">
+                <label for="imageUrl">Product Image Path (Optional)</label>
+                <input
+                  type="text"
+                  id="imageUrl"
+                  th:field="*{imageUrl}"
+                  placeholder="/images/products/my-product.jpg"
+                />
+                <div class="field-hint">
+                  Place the file in
+                  <code>src/main/resources/static/images/products/</code> and
+                  reference it starting with <code>/images/products/</code>.
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field-group">
+                  <label for="specsEn">Key Specifications (English)</label>
+                  <textarea
+                    id="specsEn"
+                    th:field="*{specsEn}"
+                    placeholder="Display, battery, storage, key features..."
+                  ></textarea>
+                </div>
+
+                <div class="field-group">
+                  <label for="specsAr"
+                    >Key Specifications (Arabic — Optional)</label
+                  >
+                  <textarea
+                    id="specsAr"
+                    th:field="*{specsAr}"
+                    dir="rtl"
+                    placeholder="المواصفات الأساسية..."
+                  ></textarea>
+                </div>
+              </div>
+
+              <div
+                style="
+                  display: flex;
+                  justify-content: flex-end;
+                  gap: 10px;
+                  padding-top: 8px;
+                "
+              >
+                <a th:href="@{/dashboard/products}" class="btn btn-outline"
+                  >Cancel</a
+                >
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  style="padding: 10px 22px"
+                  th:text="${isEdit ? 'Save Product Changes' : 'Create Product &amp; Initialize Branch Stock'}"
+                >
+                  Save Product
+                </button>
+              </div>
+            </form>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Live Profit Margin Preview helper -->
+    <script>
+      (() => {
+        const priceEl = document.getElementById("priceInput");
+        const costEl = document.getElementById("costPriceInput");
+        const outputEl = document.getElementById("marginPreviewValue");
+        if (!priceEl || !costEl || !outputEl) return;
+
+        function updateMargin() {
+          const price = parseFloat(priceEl.value) || 0;
+          const cost = parseFloat(costEl.value) || 0;
+          const margin = price - cost;
+          outputEl.textContent =
+            margin.toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }) + " EGP";
+          outputEl.style.color = margin < 0 ? "#b91c1c" : "#15803d";
+        }
+
+        priceEl.addEventListener("input", updateMargin);
+        costEl.addEventListener("input", updateMargin);
+        updateMargin();
+      })();
+    </script>
+  </body>
+</html>
