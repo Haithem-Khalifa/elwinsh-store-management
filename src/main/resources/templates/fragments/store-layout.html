@@ -2,11 +2,11 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
   <body>
     <!--
-    Parameterized Thymeleaf Fragment: `navbar(activePage, currentUser)`
-    Defined once here and injected into every storefront page via:
-        th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
-    Passing `activePage` highlights the current tab automatically.
--->
+        Parameterized Thymeleaf Fragment: `navbar(activePage, currentUser)`
+        Defined once here and injected into every storefront page via:
+            th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
+        Uses `#{...}` keys so brand text, nav links, and actions switch cleanly between EN and AR.
+    -->
     <header th:fragment="navbar(activePage, currentUser)" class="store-nav">
       <div class="container nav-inner">
         <a th:href="@{/}" class="brand-link">
@@ -14,77 +14,106 @@
             <img th:src="@{/images/logo.jpg}" alt="El Winsh Logo" />
           </div>
           <div class="brand-text">
-            <strong>EL WINSH</strong>
-            <span>Smartphones, Accessories &amp; Repair</span>
+            <strong th:text="#{brand.name}">EL WINSH</strong>
+            <span th:text="#{brand.tagline}"
+              >Smartphones, Accessories &amp; Repair</span
+            >
           </div>
         </a>
 
         <nav class="nav-links">
-          <!-- th:classappend adds 'active' WITHOUT wiping out existing CSS classes -->
           <a
             th:href="@{/store}"
             th:classappend="${activePage == 'catalog'} ? 'active'"
+            th:text="#{nav.catalog}"
             >Catalog</a
           >
           <a
             th:href="@{/store/track-repair}"
             th:classappend="${activePage == 'repair'} ? 'active'"
+            th:text="#{nav.trackRepair}"
             >Track Repair</a
           >
           <a
             th:href="@{/store/warranty}"
             th:classappend="${activePage == 'warranty'} ? 'active'"
-            >Check Warranty</a
+            th:text="#{nav.warranty}"
+            >Warranty Check</a
           >
         </nav>
 
         <div class="nav-actions">
-          <!-- Shown to public guests (currentUser is null) -->
+          <!--
+              1-Click Language Switcher:
+              `@{''(lang='ar')}` keeps the user on the current URL and appends `?lang=ar` (or `?lang=en`),
+              which `LocaleChangeInterceptor` saves into the HTTP session.
+          -->
+          <a
+            th:if="${#locale.language != 'ar'}"
+            th:href="@{''(lang='ar')}"
+            class="lang-switch"
+            >عربي</a
+          >
+          <a
+            th:if="${#locale.language == 'ar'}"
+            th:href="@{''(lang='en')}"
+            class="lang-switch"
+            >EN</a
+          >
+
+          <!-- Show Staff Login ONLY to guests (`currentUser == null`) -->
           <a
             th:if="${currentUser == null}"
             th:href="@{/login}"
             class="btn btn-primary"
+            th:text="#{nav.staffLogin}"
             >Staff Login</a
           >
 
           <!--
-                `<th:block>` is a Thymeleaf-only wrapper that disappears in the final HTML output,
-                so we can apply one `th:if` to two sibling elements without breaking flexbox CSS.
-            -->
+              `<th:block>` disappears from rendered HTML so flexbox spacing stays clean.
+              Logged-in staff jump straight to their role's home portal or submit a CSRF-protected POST logout.
+          -->
           <th:block th:if="${currentUser != null}">
-            <!-- Routes staff directly to their role's home portal -->
             <a
               th:href="${currentUser.role.name() == 'CASHIER' ? '/pos' : (currentUser.role.name() == 'TECHNICIAN' ? '/pos/repairs' : '/dashboard')}"
               class="btn btn-outline"
             >
-              <span th:text="${currentUser.fullName}">Staff</span> Portal
+              <span th:text="${currentUser.fullName}">Staff</span>
+              <span th:text="#{nav.portal}">Portal</span>
             </a>
 
-            <!--
-                    Logout MUST be a POST <form> with `th:action` (not an <a> link):
-                    Spring Security blocks GET /logout to prevent CSRF logout attacks,
-                    and `th:action` automatically injects the hidden `_csrf` token.
-                -->
             <form th:action="@{/logout}" method="post" style="display: inline">
-              <button type="submit" class="btn btn-ghost">Logout</button>
+              <button
+                type="submit"
+                class="btn btn-ghost"
+                th:text="#{nav.logout}"
+              >
+                Logout
+              </button>
             </form>
           </th:block>
         </div>
       </div>
     </header>
 
-    <!-- Reusable Store Footer Fragment -->
+    <!-- Reusable Bilingual Store Footer Fragment -->
     <footer th:fragment="footer" class="store-footer">
       <div class="container footer-inner">
         <div>
-          <strong style="color: #ffffff">El Winsh Store</strong> &mdash; Zefta,
-          El Gharbia (3 Branches)
+          <strong style="color: #ffffff" th:text="#{store.footer.rights}">
+            El Winsh Store — Zefta, El Gharbia (3 Branches)
+          </strong>
         </div>
         <div class="footer-links">
-          <a th:href="@{/store}">Products</a>
-          <a th:href="@{/store/track-repair}">Track Repair</a>
-          <a th:href="@{/store/warranty}">Warranty Check</a>
-          <a th:href="@{/login}">Staff Portal</a>
+          <a th:href="@{/store}" th:text="#{nav.catalog}">Catalog</a>
+          <a th:href="@{/store/track-repair}" th:text="#{nav.trackRepair}"
+            >Track Repair</a
+          >
+          <a th:href="@{/store/warranty}" th:text="#{nav.warranty}"
+            >Warranty Check</a
+          >
+          <a th:href="@{/login}" th:text="#{nav.staffLogin}">Staff Login</a>
         </div>
       </div>
     </footer>

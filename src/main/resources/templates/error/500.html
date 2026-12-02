@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>500 Server Error — El Winsh Store</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}" />
+  </head>
+  <body>
+    <header class="top-brand">
+      <h1>EL WINSH STORE</h1>
+      <span>Zefta Multi-Branch Retail &amp; Service</span>
+    </header>
+
+    <main class="auth-wrapper">
+      <!--
+        Friendly fallback for unexpected runtime errors (HTTP 500).
+        Full stack traces stay in the server terminal logs instead of leaking internal
+        class/SQL details to customers in the browser.
+    -->
+      <section class="status-card">
+        <span
+          style="
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #fee2e2;
+            color: #b91c1c;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+          "
+        >
+          ERROR 500
+        </span>
+        <h2 style="font-size: 1.7rem; color: #0f172a; margin-bottom: 10px">
+          Something Went Wrong
+        </h2>
+        <p style="color: #475569; line-height: 1.6">
+          An unexpected error occurred while processing your request. Please try
+          again or return to the store home page.
+        </p>
+
+        <div class="nav-pills">
+          <a th:href="@{/store}">Return to Store</a>
+          <a href="javascript:history.back()">Go Back</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<!-- Dynamically sets lang="ar" dir="rtl" when Arabic is active, or lang="en" dir="ltr" in English -->
+<html
+  th:lang="${#locale.language}"
+  th:dir="${#locale.language == 'ar' ? 'rtl' : 'ltr'}"
+  xmlns:th="http://www.thymeleaf.org"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Check Warranty Status — El Winsh Store</title>
+    <title th:text="#{nav.warranty} + ' — ' + #{brand.name}">
+      Check Warranty Status — El Winsh Store
+    </title>
     <link rel="stylesheet" th:href="@{/css/store.css}" />
   </head>
   <body>
@@ -14,8 +21,8 @@
     <main class="page-content">
       <div class="container">
         <section class="lookup-card">
-          <h1>Check Device Warranty</h1>
-          <p class="subtitle">
+          <h1 th:text="#{warranty.title}">Check Device Warranty</h1>
+          <p class="subtitle" th:text="#{warranty.subtitle}">
             Verify remaining El Winsh warranty coverage using your device serial
             number (IMEI/SN) or registered customer phone number.
           </p>
@@ -23,10 +30,18 @@
           <!-- Supports searching by either serial number (single match) or phone number (list of devices) -->
           <form th:action="@{/store/warranty}" method="get" class="lookup-form">
             <select name="type">
-              <option value="serial" th:selected="${searchType == 'serial'}">
+              <option
+                value="serial"
+                th:selected="${searchType == 'serial'}"
+                th:text="#{warranty.type.serial}"
+              >
                 Serial Number
               </option>
-              <option value="phone" th:selected="${searchType == 'phone'}">
+              <option
+                value="phone"
+                th:selected="${searchType == 'phone'}"
+                th:text="#{warranty.type.phone}"
+              >
                 Customer Phone
               </option>
             </select>
@@ -34,10 +49,14 @@
               type="text"
               name="query"
               th:value="${searchQuery}"
-              placeholder="Enter serial number or phone number..."
+              th:placeholder="#{warranty.placeholder}"
               required
             />
-            <button type="submit" class="btn btn-primary">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              th:text="#{warranty.checkBtn}"
+            >
               Check Warranty
             </button>
           </form>
@@ -49,22 +68,27 @@
           class="lookup-card"
           style="text-align: center"
         >
-          <span class="badge badge-danger" style="margin-bottom: 10px"
+          <span
+            class="badge badge-danger"
+            style="margin-bottom: 10px"
+            th:text="#{warranty.notFoundBadge}"
             >No Record Found</span
           >
-          <h2 style="margin-bottom: 8px">
-            No warranty found for "<span th:text="${searchQuery}">QUERY</span>"
+          <h2
+            style="margin-bottom: 8px"
+            th:text="#{warranty.notFoundTitle(${searchQuery})}"
+          >
+            No warranty found
           </h2>
-          <p style="color: #64748b">
+          <p style="color: #64748b" th:text="#{warranty.notFoundHint}">
             Check the serial number or try searching with the phone number used
             during purchase.
           </p>
         </section>
 
         <!--
-            Unified loop for both search types (StoreController wraps single serial matches in a 1-item List).
-            `w.currentlyValid` calls `Warranty.isCurrentlyValid()`, which checks BOTH status == ACTIVE
-            and that today's date has not passed `endDate`.
+            Unified loop for both search types.
+            `w.currentlyValid` calls `Warranty.isCurrentlyValid()` (checks ACTIVE + endDate >= today).
         -->
         <section th:each="w : ${warranties}" class="lookup-card">
           <div
@@ -77,36 +101,48 @@
             "
           >
             <div>
-              <h2 th:text="${w.product.nameEn}">Product Name</h2>
+              <h2
+                th:text="${#locale.language == 'ar' and w.product.nameAr != null and !w.product.nameAr.isBlank() ? w.product.nameAr : w.product.nameEn}"
+              >
+                Product Name
+              </h2>
               <p style="color: #64748b; font-size: 0.9rem">
-                Serial Number: <strong th:text="${w.serialNumber}">SN</strong>
+                <span th:text="#{warranty.serialLabel}">Serial Number</span>:
+                <strong dir="ltr" th:text="${w.serialNumber}">SN</strong>
               </p>
             </div>
-            <span th:if="${w.currentlyValid}" class="badge badge-success"
+            <span
+              th:if="${w.currentlyValid}"
+              class="badge badge-success"
+              th:text="#{warranty.status.active}"
               >Active Warranty</span
             >
             <span
               th:unless="${w.currentlyValid}"
               class="badge badge-danger"
-              th:text="${w.status.name() == 'VOID' ? 'Voided' : 'Expired'}"
+              th:text="${w.status.name() == 'VOID' ? #messages.msg('warranty.status.void') : #messages.msg('warranty.status.expired')}"
               >Expired</span
             >
           </div>
 
           <div class="info-grid">
             <div class="info-box">
-              <span>Customer</span>
+              <span th:text="#{warranty.field.customer}">Customer</span>
               <strong th:text="${w.customer.fullName}">Name</strong>
             </div>
             <div class="info-box">
-              <span>Start Date</span>
-              <strong th:text="${#temporals.format(w.startDate, 'dd MMM yyyy')}"
+              <span th:text="#{warranty.field.startDate}">Start Date</span>
+              <strong
+                dir="ltr"
+                th:text="${#temporals.format(w.startDate, 'dd MMM yyyy')}"
                 >Start</strong
               >
             </div>
             <div class="info-box">
-              <span>Valid Until</span>
-              <strong th:text="${#temporals.format(w.endDate, 'dd MMM yyyy')}"
+              <span th:text="#{warranty.field.validUntil}">Valid Until</span>
+              <strong
+                dir="ltr"
+                th:text="${#temporals.format(w.endDate, 'dd MMM yyyy')}"
                 >End</strong
               >
             </div>

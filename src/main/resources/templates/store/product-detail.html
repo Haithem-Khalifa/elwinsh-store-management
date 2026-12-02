@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<!-- Dynamically sets lang="ar" dir="rtl" when Arabic is active, or lang="en" dir="ltr" in English -->
+<html
+  th:lang="${#locale.language}"
+  th:dir="${#locale.language == 'ar' ? 'rtl' : 'ltr'}"
+  xmlns:th="http://www.thymeleaf.org"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title th:text="${item.product.nameEn + ' — El Winsh Store'}">
+    <title
+      th:text="${(#locale.language == 'ar' and item.product.nameAr != null and !item.product.nameAr.isBlank() ? item.product.nameAr : item.product.nameEn) + ' — ' + #messages.msg('brand.name')}"
+    >
       Product Details
     </title>
     <link rel="stylesheet" th:href="@{/css/store.css}" />
@@ -13,15 +20,22 @@
       th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
     ></div>
 
-    <main class="page-content">
+    <!-- Precompute localized brand & category names once for the entire detail page -->
+    <main
+      class="page-content"
+      th:with="brandLabel=${#messages.msgOrNull('brand.' + #strings.toLowerCase(#strings.replace(#strings.trim(item.product.brand), ' ', '_'))) ?: item.product.brand},
+               catLabel=${#messages.msgOrNull('cat.' + #strings.toLowerCase(#strings.replace(#strings.replace(#strings.trim(item.product.category.nameEn), ' ', '_'), '&', 'and'))) ?: item.product.category.nameEn}"
+    >
       <div class="container">
         <!-- Breadcrumb links back to Catalog or the product's specific category -->
         <div class="breadcrumb">
-          <a th:href="@{/store}">&larr; Back to Catalog</a>
+          <a th:href="@{/store}" th:text="#{common.backToCatalog}"
+            >Back to Catalog</a
+          >
           <span> / </span>
           <a
             th:href="@{/store(categoryId=${item.product.category.id})}"
-            th:text="${item.product.category.nameEn}"
+            th:text="${catLabel}"
             >Category</a
           >
         </div>
@@ -38,7 +52,7 @@
             />
             <div
               class="img-fallback"
-              th:text="${item.product.brand + ' — No Photo'}"
+              th:text="${brandLabel + ' — ' + #messages.msg('common.noPhoto')}"
             >
               No Photo
             </div>
@@ -46,26 +60,30 @@
 
           <div class="detail-info">
             <div style="display: flex; gap: 8px; flex-wrap: wrap">
-              <span class="badge badge-info" th:text="${item.product.brand}"
+              <span class="badge badge-info" th:text="${brandLabel}"
                 >Brand</span
               >
-              <span
-                class="badge badge-info"
-                th:text="${item.product.category.nameEn}"
+              <span class="badge badge-info" th:text="${catLabel}"
                 >Category</span
               >
-              <!-- Only display warranty badge for items with warranty_months > 0 (hides for cases/wallets) -->
+              <!-- Only display warranty badge for items with warranty_months > 0 -->
               <span
                 th:if="${item.product.warrantyMonths > 0}"
                 class="badge badge-success"
-                th:text="${item.product.warrantyMonths + ' Months Warranty'}"
+                th:text="#{store.detail.warrantyMonths(${item.product.warrantyMonths})}"
                 >Warranty</span
               >
             </div>
 
-            <h1 th:text="${item.product.nameEn}">Product Name</h1>
+            <!-- Bilingual Product Name -->
+            <h1
+              th:text="${#locale.language == 'ar' and item.product.nameAr != null and !item.product.nameAr.isBlank() ? item.product.nameAr : item.product.nameEn}"
+            >
+              Product Name
+            </h1>
             <p style="font-size: 0.88rem; color: #64748b">
-              SKU: <strong th:text="${item.product.sku}">ELW-001</strong>
+              <span th:text="#{store.detail.sku}">SKU</span>:
+              <strong dir="ltr" th:text="${item.product.sku}">ELW-001</strong>
             </p>
 
             <div class="detail-price">
@@ -73,26 +91,31 @@
                 th:text="${#numbers.formatDecimal(item.product.price, 1, 'COMMA', 2, 'POINT')}"
                 >0.00</span
               >
-              EGP
+              <span th:text="#{currency.egp}">EGP</span>
             </div>
 
             <div>
               <span
                 th:if="${item.inStock}"
                 class="badge badge-success"
-                th:text="${'Available across ' + item.availableBranchCount + ' of 3 branches (' + item.totalStock + ' total units)'}"
+                th:text="#{store.detail.availableAcross(${item.availableBranchCount}, ${item.totalStock})}"
               >
                 Available
               </span>
-              <span th:unless="${item.inStock}" class="badge badge-danger"
+              <span
+                th:unless="${item.inStock}"
+                class="badge badge-danger"
+                th:text="#{store.detail.currentlyOut}"
                 >Currently Out of Stock</span
               >
             </div>
 
+            <!-- Bilingual Specifications (falls back to English specs if Arabic specs are blank) -->
             <div class="specs-box">
-              <h3>Key Specifications</h3>
+              <h3 th:text="#{store.detail.specsTitle}">Key Specifications</h3>
               <p
-                th:text="${item.product.specsEn != null and !item.product.specsEn.isBlank() ? item.product.specsEn : 'Visit any El Winsh branch for full technical details.'}"
+                th:with="activeSpecs=${#locale.language == 'ar' and item.product.specsAr != null and !item.product.specsAr.isBlank() ? item.product.specsAr : item.product.specsEn}"
+                th:text="${activeSpecs != null and !activeSpecs.isBlank() ? activeSpecs : #messages.msg('store.detail.specsFallback')}"
               >
                 Specs
               </p>
@@ -100,39 +123,45 @@
           </div>
         </section>
 
-        <!--
-            Per-Branch Live Availability:
-            Uses BranchInventory.isLowStock() (read as `bi.lowStock` in Thymeleaf) to switch
-            between green (In Stock), yellow (Low Stock), and red (Out of Stock) badges.
-        -->
+        <!-- Per-Branch Live Availability -->
         <section class="panel-card">
-          <h2>Live Availability by Branch</h2>
+          <h2 th:text="#{store.detail.liveAvailability}">
+            Live Availability by Branch
+          </h2>
           <div class="branch-grid">
             <div th:each="bi : ${item.branchStocks}" class="branch-card">
               <div class="branch-card-top">
-                <strong th:text="${bi.branch.nameEn}">Branch</strong>
-                <span th:if="${bi.quantity == 0}" class="badge badge-danger"
+                <strong
+                  th:text="${#locale.language == 'ar' and bi.branch.nameAr != null and !bi.branch.nameAr.isBlank() ? bi.branch.nameAr : bi.branch.nameEn}"
+                  >Branch</strong
+                >
+                <span
+                  th:if="${bi.quantity == 0}"
+                  class="badge badge-danger"
+                  th:text="#{store.stock.outOfStock}"
                   >Out of Stock</span
                 >
                 <span
                   th:if="${bi.quantity > 0 and bi.lowStock}"
                   class="badge badge-warning"
-                  th:text="${'Low Stock (' + bi.quantity + ' left)'}"
+                  th:text="#{store.stock.lowLeft(${bi.quantity})}"
                   >Low Stock</span
                 >
                 <span
                   th:if="${bi.quantity > 0 and !bi.lowStock}"
                   class="badge badge-success"
-                  th:text="${'In Stock (' + bi.quantity + ' available)'}"
+                  th:text="#{store.stock.availableCount(${bi.quantity})}"
                   >In Stock</span
                 >
               </div>
-              <p th:text="${bi.branch.addressEn}">Address</p>
               <p
-                style="color: #1d4ed8; font-weight: 600"
-                th:text="${'Phone: ' + bi.branch.phone}"
+                th:text="${#locale.language == 'ar' and bi.branch.addressAr != null and !bi.branch.addressAr.isBlank() ? bi.branch.addressAr : bi.branch.addressEn}"
               >
-                Phone
+                Address
+              </p>
+              <p style="color: #1d4ed8; font-weight: 600">
+                <span th:text="#{common.phone}">Phone</span>:
+                <span dir="ltr" th:text="${bi.branch.phone}">Phone</span>
               </p>
             </div>
           </div>

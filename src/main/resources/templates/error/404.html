@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>404 Page Not Found — El Winsh Store</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}" />
+  </head>
+  <body>
+    <header class="top-brand">
+      <h1>EL WINSH STORE</h1>
+      <span>Zefta Multi-Branch Retail &amp; Service</span>
+    </header>
+
+    <main class="auth-wrapper">
+      <!--
+        Spring Boot automatically passes `status`, `error`, and `path` to error templates.
+        Using your existing `.status-card` and `.nav-pills` classes keeps visual consistency
+        with `/access-denied` and `/login`.
+    -->
+      <section class="status-card">
+        <span
+          style="
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+          "
+        >
+          ERROR 404
+        </span>
+        <h2 style="font-size: 1.7rem; color: #0f172a; margin-bottom: 10px">
+          Page Not Found
+        </h2>
+        <p style="color: #475569; line-height: 1.6">
+          The page you requested (<strong th:text="${path}">/unknown</strong>)
+          does not exist or may have been moved.
+        </p>
+
+        <div class="nav-pills">
+          <a th:href="@{/store}">Online Store</a>
+          <a th:href="@{/store/track-repair}">Track Repair</a>
+          <a th:href="@{/store/warranty}">Warranty Check</a>
+          <a th:href="@{/login}">Staff Login</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

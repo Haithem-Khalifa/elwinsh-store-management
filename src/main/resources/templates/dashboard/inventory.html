@@ -13,22 +13,11 @@
       ></div>
 
       <div class="dash-main">
-        <!-- `extraParamName='tab'` keeps the user on Low Stock or Slow Moving when OWNER switches branches -->
         <div
-          th:replace="~{fragments/dashboard-layout :: topbar(
-            'Inventory &amp; Stock Alerts',
-            ${scopeName},
-            ${currentUser},
-            ${allBranches},
-            ${selectedBranchId},
-            '/dashboard/inventory',
-            'tab',
-            ${activeTab}
-        )}"
+          th:replace="~{fragments/dashboard-layout :: topbar('Inventory & Stock Alerts', ${scopeName}, ${currentUser}, ${allBranches}, ${selectedBranchId}, '/dashboard/inventory', 'tab', ${activeTab})}"
         ></div>
 
         <main class="dash-content">
-          <!-- One-time Flash Alerts from DashboardController.updateInventory -->
           <div
             th:if="${successMessage}"
             class="flash-alert flash-success"
@@ -44,7 +33,7 @@
             Error
           </div>
 
-          <!-- Tabs + Instant Client-Side Search Box -->
+          <!-- Tabs + Client-Side Search + CSV Download -->
           <div
             style="
               display: flex;
@@ -79,13 +68,27 @@
               </a>
             </div>
 
-            <input
-              type="text"
-              id="inventoryFilterInput"
-              class="select-control"
-              style="min-width: 280px; font-weight: 400"
-              placeholder="Filter table by SKU, model, or brand..."
-            />
+            <div
+              style="
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                align-items: center;
+              "
+            >
+              <input
+                type="text"
+                id="inventoryFilterInput"
+                class="select-control"
+                style="min-width: 260px; font-weight: 400"
+                placeholder="Filter table by SKU, model, or brand..."
+              />
+              <a
+                th:href="@{/dashboard/export/inventory(tab=${activeTab}, branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="btn btn-outline"
+                >Export CSV</a
+              >
+            </div>
           </div>
 
           <section class="panel">
@@ -93,11 +96,6 @@
               No inventory rows match this alert tab.
             </div>
 
-            <!--
-                    IMPORTANT (`open-in-view=false`):
-                    Low-stock and slow-moving repository queries fetch `bi.product` and `bi.branch`
-                    (not `product.category`), so we render SKU, name, brand, and branch safely across all 3 tabs.
-                -->
             <div th:if="${!#lists.isEmpty(inventoryList)}" class="table-wrap">
               <table class="data-table" id="inventoryTable">
                 <thead>
@@ -162,11 +160,6 @@
                     </td>
 
                     <td>
-                      <!--
-                                        Inline Restock POST Form:
-                                        `th:action` injects the hidden Spring Security `_csrf` token automatically.
-                                        `returnBranchId` & `returnTab` tell DashboardController which tab to redirect back to.
-                                    -->
                       <form
                         th:action="@{/dashboard/inventory/{id}/update(id=${bi.id})}"
                         method="post"
@@ -234,7 +227,7 @@
       </div>
     </div>
 
-    <!-- Lightweight client-side table filter (zero extra DB queries while typing) -->
+    <!-- Lightweight client-side table filter -->
     <script>
       (() => {
         const input = document.getElementById("inventoryFilterInput");

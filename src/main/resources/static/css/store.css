@@ -725,3 +725,36 @@ main.page-content {
     padding: 26px 22px;
   }
 }
+/* =========================================================
+   Arabic Right-to-Left (RTL) Adjustments (`dir="rtl"`)
+   Applied automatically whenever the user switches to ?lang=ar
+   ========================================================= */
+html[dir="rtl"] body {
+  font-family:
+    "Cairo", "Noto Sans Arabic", "DejaVu Sans", system-ui, sans-serif;
+}
+
+html[dir="rtl"] .specs-box {
+  border-left: none;
+  border-right: 3px solid #2563eb;
+}
+
+html[dir="rtl"] .detail-img-box {
+  border-right: none;
+  border-left: 1px solid #e2e8f0;
+}
+
+.lang-switch {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.lang-switch:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+}

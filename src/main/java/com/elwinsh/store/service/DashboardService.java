@@ -2,6 +2,7 @@ package com.elwinsh.store.service;
 
 import com.elwinsh.store.dto.*;
 import com.elwinsh.store.entity.*;
+import com.elwinsh.store.entity.enums.PaymentMethod;
 import com.elwinsh.store.entity.enums.RepairStatus;
 import com.elwinsh.store.entity.enums.Role;
 import com.elwinsh.store.repository.*;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -23,10 +25,10 @@ import java.util.stream.Collectors;
  * `/dashboard/owner/**`).
  *
  * <p>Security & Scope Architecture: - MANAGER (`currentUser.getBranchId() != null`): strictly
- * locked to their own branch across KPIs, inventory restocking, alerts, and staff
- * creation/deactivation. - OWNER (`currentUser.getBranchId() == null`): can view "All 3 Branches
- * Combined" (`branchId == null`) OR drill down into any single branch (`branchId == 1, 2, or 3`),
- * plus manage global `store_settings`.
+ * locked to their own branch across KPIs, charts, CSV exports, inventory restocking, alerts, and
+ * staff creation/deactivation. - OWNER (`currentUser.getBranchId() == null`): can view "All 3
+ * Branches Combined" (`branchId == null`) OR drill down into any single branch (`branchId == 1, 2,
+ * or 3`), plus manage global `store_settings`.
  */
 @Service
 public class DashboardService {
@@ -37,6 +39,14 @@ public class DashboardService {
                     RepairStatus.DIAGNOSING,
                     RepairStatus.IN_REPAIR,
                     RepairStatus.READY_FOR_PICKUP);
+
+    private static final DateTimeFormatter CHART_DAY_FMT = DateTimeFormatter.ofPattern("dd MMM");
+    private static final DateTimeFormatter CSV_DATETIME_FMT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    // UTF-8 Byte Order Mark (BOM) ensures spreadsheet apps (Excel / LibreOffice Calc)
+    // detect UTF-8 automatically so Arabic product & branch names never display as garbled text.
+    private static final String UTF8_BOM = "\uFEFF";
 
     private final BranchRepository branchRepository;
     private final CategoryRepository categoryRepository;
@@ -130,7 +140,7 @@ public class DashboardService {
     }
 
     // =========================================================
-    // 2. Analytics & KPI Calculations
+    // 2. Analytics, KPIs & Chart Data
     // =========================================================
 
     /**
@@ -142,7 +152,6 @@ public class DashboardService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime start = resolvePeriodStart(period, now);
 
-        // Fetch sales (with line items + products) and completed repairs in the selected window
         List<Sale> sales = saleRepository.findSalesWithItemsForAnalytics(branchScopeId, start, now);
         List<RepairTicket> completedRepairs =
                 repairTicketRepository.findCompletedForAnalytics(
@@ -158,8 +167,6 @@ public class DashboardService {
 
         // Estimated Gross Profit = sum((sold unitPrice - product costPrice) * qty) + repair service
         // fees.
-        // Note: Repair spare parts cost is not tracked separately in our schema, so repair
-        // finalAmount is counted as service margin.
         BigDecimal retailProfit =
                 sales.stream()
                         .flatMap(sale -> sale.getItems().stream())
@@ -171,8 +178,7 @@ public class DashboardService {
         BigDecimal estimatedProfit =
                 retailProfit.add(repairRevenue).setScale(2, RoundingMode.HALF_UP);
 
-        // Average Order Value (guarded against division by zero when no sales exist in the selected
-        // period)
+        // Average Order Value (guarded against division by zero when no sales exist in the window)
         BigDecimal avgOrderValue =
                 sales.isEmpty()
                         ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
@@ -201,6 +207,106 @@ public class DashboardService {
     }
 
     /**
+     * Aggregates daily POS & Repair revenue series plus Payment Method totals for Chart.js. Uses
+     * `TreeMap<LocalDate, BigDecimal>` so x-axis dates stay in strict chronological order.
+     */
+    @Transactional(readOnly = true)
+    public DashboardChartsDto getChartData(Long branchScopeId, String period) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime start = resolvePeriodStart(period, now);
+        String normalizedPeriod = (period != null) ? period.trim().toLowerCase() : "30d";
+
+        List<Sale> sales = saleRepository.findSalesWithItemsForAnalytics(branchScopeId, start, now);
+        List<RepairTicket> completedRepairs =
+                repairTicketRepository.findCompletedForAnalytics(
+                        RepairStatus.COMPLETED, branchScopeId, start, now);
+
+        // TreeMap automatically keeps LocalDate keys sorted oldest -> newest
+        Map<LocalDate, BigDecimal> salesByDay = new TreeMap<>();
+        Map<LocalDate, BigDecimal> repairsByDay = new TreeMap<>();
+
+        // Pre-seed continuous calendar days for fixed windows ("today", "7d", "30d") so quiet days
+        // show 0 cleanly
+        LocalDate today = LocalDate.now();
+        if ("today".equals(normalizedPeriod)) {
+            salesByDay.put(today, BigDecimal.ZERO);
+            repairsByDay.put(today, BigDecimal.ZERO);
+        } else if ("7d".equals(normalizedPeriod)) {
+            for (int i = 6; i >= 0; i--) {
+                LocalDate d = today.minusDays(i);
+                salesByDay.put(d, BigDecimal.ZERO);
+                repairsByDay.put(d, BigDecimal.ZERO);
+            }
+        } else if ("30d".equals(normalizedPeriod)) {
+            for (int i = 29; i >= 0; i--) {
+                LocalDate d = today.minusDays(i);
+                salesByDay.put(d, BigDecimal.ZERO);
+                repairsByDay.put(d, BigDecimal.ZERO);
+            }
+        }
+
+        // Accumulate POS sales by day and payment method
+        Map<PaymentMethod, BigDecimal> totalsByPayment = new EnumMap<>(PaymentMethod.class);
+        for (PaymentMethod pm : PaymentMethod.values()) {
+            totalsByPayment.put(pm, BigDecimal.ZERO);
+        }
+
+        for (Sale s : sales) {
+            LocalDate day = s.getSaleDate().toLocalDate();
+            salesByDay.merge(day, s.getTotalAmount(), BigDecimal::add);
+            repairsByDay.putIfAbsent(day, BigDecimal.ZERO);
+
+            if (s.getPaymentMethod() != null) {
+                totalsByPayment.merge(s.getPaymentMethod(), s.getTotalAmount(), BigDecimal::add);
+            }
+        }
+
+        // Accumulate completed repairs by completion date and payment method
+        for (RepairTicket r : completedRepairs) {
+            if (r.getCompletedAt() != null) {
+                LocalDate day = r.getCompletedAt().toLocalDate();
+                repairsByDay.merge(day, r.getFinalAmount(), BigDecimal::add);
+                salesByDay.putIfAbsent(day, BigDecimal.ZERO);
+            }
+            if (r.getPaymentMethod() != null && r.getFinalAmount() != null) {
+                totalsByPayment.merge(r.getPaymentMethod(), r.getFinalAmount(), BigDecimal::add);
+            }
+        }
+
+        // If "all" time has no transactions yet, put today with 0 so the chart axis still renders
+        // cleanly
+        if (salesByDay.isEmpty()) {
+            salesByDay.put(today, BigDecimal.ZERO);
+            repairsByDay.put(today, BigDecimal.ZERO);
+        }
+
+        List<String> dateLabels = new ArrayList<>();
+        List<BigDecimal> dailySalesValues = new ArrayList<>();
+        List<BigDecimal> dailyRepairValues = new ArrayList<>();
+
+        for (LocalDate day : salesByDay.keySet()) {
+            dateLabels.add(day.format(CHART_DAY_FMT));
+            dailySalesValues.add(salesByDay.get(day).setScale(2, RoundingMode.HALF_UP));
+            dailyRepairValues.add(
+                    repairsByDay
+                            .getOrDefault(day, BigDecimal.ZERO)
+                            .setScale(2, RoundingMode.HALF_UP));
+        }
+
+        List<String> paymentLabels = List.of("Cash", "Card / Visa", "E-Wallet");
+        List<BigDecimal> paymentValues =
+                List.of(
+                        totalsByPayment.get(PaymentMethod.CASH).setScale(2, RoundingMode.HALF_UP),
+                        totalsByPayment.get(PaymentMethod.CARD).setScale(2, RoundingMode.HALF_UP),
+                        totalsByPayment
+                                .get(PaymentMethod.E_WALLET)
+                                .setScale(2, RoundingMode.HALF_UP));
+
+        return new DashboardChartsDto(
+                dateLabels, dailySalesValues, dailyRepairValues, paymentLabels, paymentValues);
+    }
+
+    /**
      * Recent sales table shown at the bottom of the Overview Dashboard (capped to latest 10
      * orders).
      */
@@ -214,8 +320,7 @@ public class DashboardService {
     }
 
     /**
-     * Builds the Owner's side-by-side 3-branch performance comparison table in just 3 SQL queries
-     * (grouping sales, completed repairs, and low-stock counts by branchId in O(n) memory).
+     * Builds the Owner's side-by-side 3-branch performance comparison table in just 3 SQL queries.
      */
     @Transactional(readOnly = true)
     public List<BranchComparisonDto> getBranchComparisons(String period) {
@@ -283,7 +388,110 @@ public class DashboardService {
     }
 
     // =========================================================
-    // 3. Inventory Restocking & Stock Alerts
+    // 3. CSV Report Exports (Sales & Inventory)
+    // =========================================================
+
+    /**
+     * Generates a downloadable UTF-8 CSV report of all POS sales in the selected branch scope &
+     * period, including each invoice's estimated gross profit.
+     */
+    @Transactional(readOnly = true)
+    public String buildSalesCsv(Long branchScopeId, String period) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime start = resolvePeriodStart(period, now);
+        List<Sale> sales = saleRepository.findSalesWithItemsForAnalytics(branchScopeId, start, now);
+
+        StringBuilder sb = new StringBuilder(UTF8_BOM);
+        sb.append(
+                "Invoice Number,Date,Branch,Cashier,Items Count,Payment Method,Subtotal (EGP),VAT"
+                    + " Rate (%),VAT Amount (EGP),Total (EGP),Est. Gross Profit (EGP)\n");
+
+        for (Sale s : sales) {
+            BigDecimal invoiceProfit =
+                    s.getItems().stream()
+                            .map(item ->
+                                    item.getUnitPrice()
+                                            .subtract(item.getProduct().getCostPrice())
+                                            .multiply(BigDecimal.valueOf(item.getQuantity())))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add)
+                            .setScale(2, RoundingMode.HALF_UP);
+
+            sb.append(escapeCsv(s.getInvoiceNumber()))
+                    .append(',')
+                    .append(escapeCsv(s.getSaleDate().format(CSV_DATETIME_FMT)))
+                    .append(',')
+                    .append(escapeCsv(s.getBranch().getNameEn()))
+                    .append(',')
+                    .append(escapeCsv(s.getCashier().getFullName()))
+                    .append(',')
+                    .append(s.getItems().size())
+                    .append(',')
+                    .append(escapeCsv(s.getPaymentMethod().name()))
+                    .append(',')
+                    .append(s.getSubtotal().setScale(2, RoundingMode.HALF_UP))
+                    .append(',')
+                    .append(s.getTaxRateApplied().setScale(2, RoundingMode.HALF_UP))
+                    .append(',')
+                    .append(s.getTaxAmount().setScale(2, RoundingMode.HALF_UP))
+                    .append(',')
+                    .append(s.getTotalAmount().setScale(2, RoundingMode.HALF_UP))
+                    .append(',')
+                    .append(invoiceProfit)
+                    .append('\n');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Generates a downloadable UTF-8 CSV report of branch stock matching the active alert tab
+     * (`all`, `low`, or `slow`). Uses only fields eagerly fetched by the repository queries so it
+     * never hits LazyInitializationException under `open-in-view=false`.
+     */
+    @Transactional(readOnly = true)
+    public String buildInventoryCsv(Long branchScopeId, String tab) {
+        String mode = (tab != null) ? tab.trim().toLowerCase() : "all";
+        List<BranchInventory> items =
+                switch (mode) {
+                    case "low" -> getLowStockAlerts(branchScopeId);
+                    case "slow" -> getSlowMovingAlerts(branchScopeId, getSlowMovingDaysSetting());
+                    default -> getInventoryList(branchScopeId);
+                };
+
+        StringBuilder sb = new StringBuilder(UTF8_BOM);
+        sb.append("SKU,Product Name,Brand,Branch,Quantity,Reorder Level,Stock Status,Last Sold\n");
+
+        for (BranchInventory bi : items) {
+            String status =
+                    (bi.getQuantity() == 0)
+                            ? "OUT_OF_STOCK"
+                            : (bi.isLowStock() ? "LOW_STOCK" : "HEALTHY");
+            String lastSold =
+                    (bi.getLastSoldAt() != null)
+                            ? bi.getLastSoldAt().format(CSV_DATETIME_FMT)
+                            : "Never sold";
+
+            sb.append(escapeCsv(bi.getProduct().getSku()))
+                    .append(',')
+                    .append(escapeCsv(bi.getProduct().getNameEn()))
+                    .append(',')
+                    .append(escapeCsv(bi.getProduct().getBrand()))
+                    .append(',')
+                    .append(escapeCsv(bi.getBranch().getNameEn()))
+                    .append(',')
+                    .append(bi.getQuantity())
+                    .append(',')
+                    .append(bi.getReorderLevel())
+                    .append(',')
+                    .append(status)
+                    .append(',')
+                    .append(escapeCsv(lastSold))
+                    .append('\n');
+        }
+        return sb.toString();
+    }
+
+    // =========================================================
+    // 4. Inventory Restocking & Stock Alerts
     // =========================================================
 
     @Transactional(readOnly = true)
@@ -291,10 +499,6 @@ public class DashboardService {
         return inventoryRepository.findInventoryForManagement(branchScopeId);
     }
 
-    /**
-     * Low-stock alerts (`quantity <= reorderLevel`), filtered to active products only so
-     * soft-deleted items never clutter manager alert panels.
-     */
     @Transactional(readOnly = true)
     public List<BranchInventory> getLowStockAlerts(Long branchScopeId) {
         List<BranchInventory> raw =
@@ -304,10 +508,6 @@ public class DashboardService {
         return raw.stream().filter(bi -> bi.getProduct().isActive()).toList();
     }
 
-    /**
-     * Slow-moving stock alerts: items sitting on shelves (`quantity > 0`) with no sales in the last
-     * N days.
-     */
     @Transactional(readOnly = true)
     public List<BranchInventory> getSlowMovingAlerts(Long branchScopeId, int days) {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(days);
@@ -318,10 +518,6 @@ public class DashboardService {
         return raw.stream().filter(bi -> bi.getProduct().isActive()).toList();
     }
 
-    /**
-     * Updates a branch's stock quantity and low-stock alert threshold (`reorderLevel`). Enforces
-     * server-side branch isolation so a Manager cannot restock another branch.
-     */
     @Transactional
     public BranchInventory updateInventory(
             Long inventoryId, int quantity, int reorderLevel, CustomUserDetails currentUser) {
@@ -348,7 +544,7 @@ public class DashboardService {
     }
 
     // =========================================================
-    // 4. Master Product Catalog CRUD
+    // 5. Master Product Catalog CRUD
     // =========================================================
 
     @Transactional(readOnly = true)
@@ -361,14 +557,6 @@ public class DashboardService {
         return productRepository.findByIdWithCategory(productId);
     }
 
-    /**
-     * Creates a new master catalog product AND automatically initializes a 0-stock
-     * `BranchInventory` row for all 3 Zefta branches inside the same `@Transactional` boundary.
-     *
-     * <p>WHY AUTO-INITIALIZE `BranchInventory`: Without those 3 rows, the new product would be
-     * invisible on the POS terminal and Inventory page until someone manually inserted rows into
-     * `branch_inventory`.
-     */
     @Transactional
     public Product createProduct(ProductFormDto form) {
         validateProductForm(form);
@@ -411,7 +599,6 @@ public class DashboardService {
                         .orElseThrow(() -> new IllegalArgumentException("Product not found."));
 
         String sku = form.getSku().trim().toUpperCase();
-        // Allow keeping the product's own SKU, but reject colliding with a DIFFERENT product's SKU
         productRepository
                 .findBySku(sku)
                 .filter(existing -> !existing.getId().equals(productId))
@@ -430,10 +617,6 @@ public class DashboardService {
         return productRepository.save(product);
     }
 
-    /**
-     * Soft-deletes or reactivates a product (`active = !active`). Never physically DELETEs from
-     * MariaDB so historical `sale_items` and `warranties` foreign keys remain intact.
-     */
     @Transactional
     public Product toggleProductActive(Long productId) {
         Product product =
@@ -481,7 +664,7 @@ public class DashboardService {
     }
 
     // =========================================================
-    // 5. Staff Management (Role-Aware & Branch-Isolated)
+    // 6. Staff Management (Role-Aware & Branch-Isolated)
     // =========================================================
 
     @Transactional(readOnly = true)
@@ -492,13 +675,6 @@ public class DashboardService {
                 : userRepository.findByBranchIdWithBranch(scopeId);
     }
 
-    /**
-     * Creates a new staff account with a BCrypt-hashed password.
-     *
-     * <p>Role Hierarchy Guardrails: - MANAGER: may ONLY create CASHIER or TECHNICIAN, strictly
-     * locked to the Manager's own branch. - OWNER: may create any role (`OWNER` has branch = null;
-     * all other roles require a valid branch).
-     */
     @Transactional
     public User createStaff(StaffCreateRequest req, CustomUserDetails currentUser) {
         if (req == null
@@ -526,7 +702,6 @@ public class DashboardService {
 
         Branch assignedBranch;
         if (currentUser.getRole() == Role.MANAGER) {
-            // Managers cannot elevate privileges to MANAGER or OWNER
             if (req.getRole() == Role.OWNER || req.getRole() == Role.MANAGER) {
                 throw new IllegalArgumentException(
                         "Branch Managers can only create CASHIER or TECHNICIAN accounts.");
@@ -538,9 +713,8 @@ public class DashboardService {
                                     new IllegalStateException(
                                             "Manager's assigned branch not found."));
         } else {
-            // OWNER creating staff
             if (req.getRole() == Role.OWNER) {
-                assignedBranch = null; // OWNER oversees all branches
+                assignedBranch = null;
             } else {
                 if (req.getBranchId() == null) {
                     throw new IllegalArgumentException(
@@ -556,7 +730,6 @@ public class DashboardService {
 
         User user = new User();
         user.setUsername(username);
-        // Uses the same BCryptPasswordEncoder bean configured in SecurityConfig
         user.setPasswordHash(passwordEncoder.encode(req.getPassword().trim()));
         user.setFullName(req.getFullName().trim());
         user.setEmail(email);
@@ -566,10 +739,6 @@ public class DashboardService {
         return userRepository.save(user);
     }
 
-    /**
-     * Activates or deactivates a staff account (`active = !active`). Immediately blocks/restores
-     * login via `CustomUserDetails.isEnabled()`.
-     */
     @Transactional
     public User toggleStaffActive(Long targetUserId, CustomUserDetails currentUser) {
         if (targetUserId.equals(currentUser.getId())) {
@@ -582,7 +751,6 @@ public class DashboardService {
                         .orElseThrow(
                                 () -> new IllegalArgumentException("Staff account not found."));
 
-        // Managers can only toggle CASHIER/TECHNICIAN inside their own branch
         if (currentUser.getRole() == Role.MANAGER) {
             boolean sameBranch =
                     target.getBranch() != null
@@ -599,7 +767,7 @@ public class DashboardService {
     }
 
     // =========================================================
-    // 6. Owner Global Store Settings (`store_settings` table)
+    // 7. Owner Global Store Settings (`store_settings` table)
     // =========================================================
 
     @Transactional(readOnly = true)
@@ -624,10 +792,6 @@ public class DashboardService {
         return dto;
     }
 
-    /**
-     * Updates global key-value settings. Takes effect immediately on new POS receipts (`tax_rate`,
-     * footers) and slow-moving alerts (`slow_moving_days`) without restarting Spring Boot.
-     */
     @Transactional
     public void updateStoreSettings(StoreSettingsFormDto form) {
         if (form.getTaxRate() == null
@@ -672,7 +836,7 @@ public class DashboardService {
     }
 
     // =========================================================
-    // Internal Date & String Helpers
+    // Internal Date, CSV & String Helpers
     // =========================================================
 
     private LocalDateTime resolvePeriodStart(String period, LocalDateTime now) {
@@ -681,8 +845,34 @@ public class DashboardService {
             case "today" -> LocalDate.now().atStartOfDay();
             case "7d" -> now.minusDays(7);
             case "all" -> LocalDateTime.of(2020, 1, 1, 0, 0);
-            default -> now.minusDays(30); // "30d" default
+            default -> now.minusDays(30);
         };
+    }
+
+    /**
+     * RFC-4180 CSV escaping + spreadsheet formula-injection guard: - Prefixes values starting with
+     * `=`, `+`, `-`, or `@` with a single quote so Excel/Calc cannot execute untrusted text as a
+     * spreadsheet formula. - Wraps values containing commas, quotes, or line breaks in double
+     * quotes (doubling internal `"`).
+     */
+    private String escapeCsv(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String safe = raw;
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@') {
+                safe = "'" + safe;
+            }
+        }
+        if (safe.contains(",")
+                || safe.contains("\"")
+                || safe.contains("\n")
+                || safe.contains("\r")) {
+            return "\"" + safe.replace("\"", "\"\"") + "\"";
+        }
+        return safe;
     }
 
     private boolean isBlank(String val) {

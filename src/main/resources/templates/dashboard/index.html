@@ -16,15 +16,19 @@
       <div class="dash-main">
         <!--
             Reusable Topbar:
-            Passes `extraParamName='period'` and `extraParamValue=${selectedPeriod}` so when OWNER
-            switches between "All 3 Branches" and a single branch, their active date window is preserved.
+            Preserves `period` when OWNER switches between "All 3 Branches" and a single branch.
         -->
         <div
-          th:replace="~{fragments/dashboard-layout :: topbar('Overview & Analytics', ${scopeName}, ${currentUser},${allBranches}, ${selectedBranchId}, '/dashboard', 'period',${selectedPeriod})}"
+          th:replace="~{fragments/dashboard-layout :: topbar('Overview & Analytics', ${scopeName}, ${currentUser}, ${allBranches}, ${selectedBranchId}, '/dashboard', 'period', ${selectedPeriod})}"
         ></div>
 
-        <main class="dash-content">
-          <!-- Date Window Selector (preserves OWNER's selected branchId in the URL) -->
+        <!-- Passes active scope & period to `dashboard-charts.js` via clean HTML5 data attributes -->
+        <main
+          class="dash-content"
+          id="dashboardChartConfig"
+          th:attr="data-branch-id=${selectedBranchId != null ? selectedBranchId : ''}, data-period=${selectedPeriod}"
+        >
+          <!-- Date Window Selector + Quick Actions (including CSV Sales Export) -->
           <div
             style="
               display: flex;
@@ -64,7 +68,12 @@
               >
             </div>
 
-            <div style="display: flex; gap: 8px">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <a
+                th:href="@{/dashboard/export/sales(period=${selectedPeriod}, branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="btn btn-outline"
+                >Export Sales CSV</a
+              >
               <a
                 th:href="@{/dashboard/inventory(tab='low', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
                 class="btn btn-outline"
@@ -147,6 +156,37 @@
             </div>
           </section>
 
+          <!-- Row 2: Interactive Chart.js Analytics (Loaded asynchronously via `/dashboard/api/charts`) -->
+          <section class="charts-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Daily Revenue Trend (POS &amp; Repairs)</h2>
+                <span class="badge badge-info" th:text="${scopeName}"
+                  >Scope</span
+                >
+              </div>
+              <div class="chart-box">
+                <canvas id="revenueTrendChart"></canvas>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Revenue by Payment Method</h2>
+              </div>
+              <div class="chart-box">
+                <canvas id="paymentMethodChart"></canvas>
+                <div
+                  id="paymentEmptyState"
+                  class="empty-box"
+                  style="display: none"
+                >
+                  No paid transactions recorded in this time window yet.
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- OWNER-ONLY: Side-by-Side 3-Branch Performance Comparison Table -->
           <section th:if="${branchComparisons != null}" class="panel">
             <div class="panel-header">
@@ -216,7 +256,209 @@
                         >Healthy</span
                       >
                     </td>
-                    <td></td>
+                    <td>
+                      <a
+                        th:href="@{/dashboard(branchId=${row.branchId}, period=${selectedPeriod})}"
+                        class="btn btn-outline btn-sm"
+                        >View Branch</a
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Row 3: Actionable Inventory Alert Previews (Low-Stock & Slow-Moving) -->
+          <section class="split-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Low-Stock Alerts (Qty &le; Reorder Level)</h2>
+                <a
+                  th:href="@{/dashboard/inventory(tab='low', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                  class="btn btn-outline btn-sm"
+                  >Restock All &rarr;</a
+                >
+              </div>
+
+              <div th:if="${#lists.isEmpty(lowStockPreview)}" class="empty-box">
+                All active products are comfortably above their reorder
+                thresholds.
+              </div>
+
+              <div
+                th:if="${!#lists.isEmpty(lowStockPreview)}"
+                class="table-wrap"
+              >
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th th:if="${selectedBranchId == null}">Branch</th>
+                      <th>Qty / Min</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr th:each="bi : ${lowStockPreview}">
+                      <td>
+                        <strong th:text="${bi.product.nameEn}">Product</strong>
+                        <div
+                          style="font-size: 0.76rem; color: #64748b"
+                          th:text="${bi.product.sku}"
+                        >
+                          SKU
+                        </div>
+                      </td>
+                      <td
+                        th:if="${selectedBranchId == null}"
+                        th:text="${bi.branch.nameEn}"
+                      >
+                        Branch
+                      </td>
+                      <td>
+                        <span
+                          class="badge"
+                          th:classappend="${bi.quantity == 0} ? 'badge-danger' : 'badge-warning'"
+                          th:text="${bi.quantity + ' / ' + bi.reorderLevel}"
+                          >0 / 5</span
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2
+                  th:text="${'Slow-Moving Stock (' + summary.slowMovingDaysThreshold + '+ Days Unsold)'}"
+                >
+                  Slow-Moving Stock
+                </h2>
+                <a
+                  th:href="@{/dashboard/inventory(tab='slow', branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                  class="btn btn-outline btn-sm"
+                  >View All &rarr;</a
+                >
+              </div>
+
+              <div
+                th:if="${#lists.isEmpty(slowMovingPreview)}"
+                class="empty-box"
+              >
+                No slow-moving stock detected in this scope.
+              </div>
+
+              <div
+                th:if="${!#lists.isEmpty(slowMovingPreview)}"
+                class="table-wrap"
+              >
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th th:if="${selectedBranchId == null}">Branch</th>
+                      <th>On Hand</th>
+                      <th>Last Sold</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr th:each="bi : ${slowMovingPreview}">
+                      <td>
+                        <strong th:text="${bi.product.nameEn}">Product</strong>
+                        <div
+                          style="font-size: 0.76rem; color: #64748b"
+                          th:text="${bi.product.sku}"
+                        >
+                          SKU
+                        </div>
+                      </td>
+                      <td
+                        th:if="${selectedBranchId == null}"
+                        th:text="${bi.branch.nameEn}"
+                      >
+                        Branch
+                      </td>
+                      <td th:text="${bi.quantity + ' units'}">0</td>
+                      <td
+                        style="font-size: 0.82rem; color: #64748b"
+                        th:text="${bi.lastSoldAt != null ? #temporals.format(bi.lastSoldAt, 'dd MMM yyyy') : 'Never sold'}"
+                      >
+                        Never
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Row 4: Recent POS Sales (Top 10 in selected period) -->
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Recent POS Sales</h2>
+              <a
+                th:href="@{/pos/sales(branchId=${currentUser.branchId == null ? selectedBranchId : null})}"
+                class="btn btn-outline btn-sm"
+                >Full POS History &rarr;</a
+              >
+            </div>
+
+            <div th:if="${#lists.isEmpty(recentSales)}" class="empty-box">
+              No POS sales recorded for this branch and time window yet.
+            </div>
+
+            <div th:if="${!#lists.isEmpty(recentSales)}" class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Invoice #</th>
+                    <th>Date &amp; Time</th>
+                    <th th:if="${selectedBranchId == null}">Branch</th>
+                    <th>Cashier</th>
+                    <th>Items</th>
+                    <th>Payment</th>
+                    <th>Total</th>
+                    <th>Receipt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr th:each="s : ${recentSales}">
+                    <td><strong th:text="${s.invoiceNumber}">INV</strong></td>
+                    <td
+                      th:text="${#temporals.format(s.saleDate, 'dd MMM yyyy, hh:mm a')}"
+                    >
+                      Date
+                    </td>
+                    <td
+                      th:if="${selectedBranchId == null}"
+                      th:text="${s.branch.nameEn}"
+                    >
+                      Branch
+                    </td>
+                    <td th:text="${s.cashier.fullName}">Cashier</td>
+                    <td th:text="${#lists.size(s.items) + ' line(s)'}">1</td>
+                    <td>
+                      <span
+                        class="badge badge-info"
+                        th:text="${#strings.replace(s.paymentMethod.name(), '_', ' ')}"
+                        >CASH</span
+                      >
+                    </td>
+                    <td>
+                      <strong
+                        th:text="${#numbers.formatDecimal(s.totalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                        >0.00</strong
+                      >
+                    </td>
+                    <td>
+                      <a
+                        th:href="@{/pos/receipt/{inv}(inv=${s.invoiceNumber})}"
+                        class="btn btn-outline btn-sm"
+                        >View</a
+                      >
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -225,5 +467,9 @@
         </main>
       </div>
     </div>
+
+    <!-- Chart.js v4 UMD build + our Dashboard chart controller -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script th:src="@{/js/dashboard-charts.js}"></script>
   </body>
 </html>

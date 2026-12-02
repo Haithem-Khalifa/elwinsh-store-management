@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<!-- Dynamically sets lang="ar" dir="rtl" when Arabic is active, or lang="en" dir="ltr" in English -->
+<html
+  th:lang="${#locale.language}"
+  th:dir="${#locale.language == 'ar' ? 'rtl' : 'ltr'}"
+  xmlns:th="http://www.thymeleaf.org"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Track Repair Status — El Winsh Store</title>
+    <title th:text="#{nav.trackRepair} + ' — ' + #{brand.name}">
+      Track Repair Status — El Winsh Store
+    </title>
     <link rel="stylesheet" th:href="@{/css/store.css}" />
   </head>
   <body>
@@ -14,10 +21,10 @@
     <main class="page-content">
       <div class="container">
         <section class="lookup-card">
-          <h1>Track Your Device Repair</h1>
-          <p class="subtitle">
+          <h1 th:text="#{repair.title}">Track Your Device Repair</h1>
+          <p class="subtitle" th:text="#{repair.subtitle}">
             Enter the repair tracking code printed on your branch handover
-            receipt (for example, <strong>RPR-2026-0001</strong>).
+            receipt.
           </p>
 
           <form
@@ -29,10 +36,16 @@
               type="text"
               name="code"
               th:value="${searchCode}"
-              placeholder="Enter repair tracking code..."
+              th:placeholder="#{repair.placeholder}"
               required
             />
-            <button type="submit" class="btn btn-primary">Track Status</button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              th:text="#{repair.trackBtn}"
+            >
+              Track Status
+            </button>
           </form>
         </section>
 
@@ -42,22 +55,26 @@
           class="lookup-card"
           style="text-align: center"
         >
-          <span class="badge badge-danger" style="margin-bottom: 10px"
+          <span
+            class="badge badge-danger"
+            style="margin-bottom: 10px"
+            th:text="#{repair.notFoundBadge}"
             >Not Found</span
           >
-          <h2 style="margin-bottom: 8px">
-            No repair ticket found for "<span th:text="${searchCode}">CODE</span
-            >"
+          <h2
+            style="margin-bottom: 8px"
+            th:text="#{repair.notFoundTitle(${searchCode})}"
+          >
+            No repair ticket found
           </h2>
-          <p style="color: #64748b">
-            Please double-check the tracking code on your receipt or call the
-            branch where you dropped off your device.
+          <p style="color: #64748b" th:text="#{repair.notFoundHint}">
+            Please double-check the tracking code on your receipt.
           </p>
         </section>
 
         <!--
-            `th:with="step=..."` creates a local template variable mapping the RepairStatus enum to a
-            step number (1..5), making it simple to highlight completed vs. current stages below.
+            `th:with="step=..."` maps the RepairStatus enum to 1..5 to highlight completed vs. active stages.
+            Status text itself is localized via `repair.status.<ENUM_NAME>` in messages*.properties.
         -->
         <section
           th:if="${ticket != null}"
@@ -74,30 +91,34 @@
             "
           >
             <div>
-              <span class="badge badge-info" th:text="${ticket.trackingCode}"
+              <span
+                class="badge badge-info"
+                dir="ltr"
+                th:text="${ticket.trackingCode}"
                 >RPR-001</span
               >
               <h2 style="margin-top: 8px" th:text="${ticket.deviceModel}">
                 Device Model
               </h2>
-              <p
-                style="color: #64748b; font-size: 0.9rem"
-                th:text="${ticket.branch.nameEn + ' — ' + ticket.branch.phone}"
-              >
-                Branch
+              <p style="color: #64748b; font-size: 0.9rem">
+                <span
+                  th:text="${#locale.language == 'ar' and ticket.branch.nameAr != null and !ticket.branch.nameAr.isBlank() ? ticket.branch.nameAr : ticket.branch.nameEn}"
+                  >Branch</span
+                >
+                &mdash;
+                <span dir="ltr" th:text="${ticket.branch.phone}">Phone</span>
               </p>
             </div>
-            <!-- `#strings.replace` formats enum names like READY_FOR_PICKUP -> READY FOR PICKUP -->
             <span
               class="badge"
               th:classappend="${ticket.status.name() == 'CANCELLED'} ? 'badge-danger' : (${ticket.status.name() == 'COMPLETED' or ticket.status.name() == 'READY_FOR_PICKUP'} ? 'badge-success' : 'badge-warning')"
-              th:text="${#strings.replace(ticket.status.name(), '_', ' ')}"
+              th:text="${#messages.msgOrNull('repair.status.' + ticket.status.name()) ?: #strings.replace(ticket.status.name(), '_', ' ')}"
             >
               STATUS
             </span>
           </div>
 
-          <!-- Cancelled Notice (replaces the 5-stage stepper when status == CANCELLED) -->
+          <!-- Cancelled Notice -->
           <div
             th:if="${ticket.status.name() == 'CANCELLED'}"
             style="
@@ -108,83 +129,97 @@
               color: #b91c1c;
               font-weight: 600;
             "
+            th:text="#{repair.cancelledNotice}"
           >
-            This repair ticket was cancelled. Please contact the branch for more
-            details.
+            This repair ticket was cancelled.
           </div>
 
-          <!-- 5-Stage Progress Bar: stages < step are green ('done'), current stage is blue ('current') -->
+          <!-- 5-Stage Progress Bar -->
           <div th:if="${ticket.status.name() != 'CANCELLED'}" class="stepper">
             <div
               class="step-item"
               th:classappend="${step > 1} ? 'done' : (${step == 1} ? 'current')"
+              th:text="#{repair.step.1}"
             >
               1. Received
             </div>
             <div
               class="step-item"
               th:classappend="${step > 2} ? 'done' : (${step == 2} ? 'current')"
+              th:text="#{repair.step.2}"
             >
               2. Diagnosing
             </div>
             <div
               class="step-item"
               th:classappend="${step > 3} ? 'done' : (${step == 3} ? 'current')"
+              th:text="#{repair.step.3}"
             >
               3. In Repair
             </div>
             <div
               class="step-item"
               th:classappend="${step > 4} ? 'done' : (${step == 4} ? 'current')"
+              th:text="#{repair.step.4}"
             >
               4. Ready for Pickup
             </div>
-            <div class="step-item" th:classappend="${step == 5} ? 'done'">
+            <div
+              class="step-item"
+              th:classappend="${step == 5} ? 'done'"
+              th:text="#{repair.step.5}"
+            >
               5. Completed
             </div>
           </div>
 
           <div class="info-grid">
             <div class="info-box">
-              <span>Reported Issue</span>
+              <span th:text="#{repair.field.issue}">Reported Issue</span>
               <strong th:text="${ticket.issueDescription}">Issue</strong>
             </div>
             <div class="info-box">
-              <span>Received Date</span>
-              <!-- `#temporals.format` formats Java 8+ LocalDateTime objects -->
+              <span th:text="#{repair.field.received}">Received Date</span>
               <strong
+                dir="ltr"
                 th:text="${#temporals.format(ticket.createdAt, 'dd MMM yyyy, hh:mm a')}"
                 >Date</strong
               >
             </div>
             <div class="info-box">
-              <span>Last Updated</span>
+              <span th:text="#{repair.field.updated}">Last Updated</span>
               <strong
+                dir="ltr"
                 th:text="${#temporals.format(ticket.updatedAt, 'dd MMM yyyy, hh:mm a')}"
                 >Date</strong
               >
             </div>
             <div class="info-box">
-              <span>Warranty Applied</span>
+              <span th:text="#{repair.field.warranty}">Warranty Applied</span>
               <strong
-                th:text="${ticket.warranty != null ? 'Yes (Covered)' : 'Standard Repair'}"
+                th:text="${ticket.warranty != null ? #messages.msg('repair.warranty.covered') : #messages.msg('repair.warranty.standard')}"
                 >No</strong
               >
             </div>
             <div class="info-box">
-              <span>Repair Fee</span>
-              <strong
-                th:text="${#numbers.formatDecimal(ticket.repairFee, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
-                >0.00 EGP</strong
-              >
+              <span th:text="#{repair.field.fee}">Repair Fee</span>
+              <strong>
+                <span
+                  th:text="${#numbers.formatDecimal(ticket.repairFee, 1, 'COMMA', 2, 'POINT')}"
+                  >0.00</span
+                >
+                <span th:text="#{currency.egp}">EGP</span>
+              </strong>
             </div>
             <div class="info-box">
-              <span>Final Amount Due</span>
-              <strong
-                style="color: #1d4ed8"
-                th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
-                >0.00 EGP</strong
-              >
+              <span th:text="#{repair.field.finalDue}">Final Amount Due</span>
+              <strong style="color: #1d4ed8">
+                <span
+                  th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT')}"
+                  >0.00</span
+                >
+                <span th:text="#{currency.egp}">EGP</span>
+              </strong>
             </div>
           </div>
         </section>

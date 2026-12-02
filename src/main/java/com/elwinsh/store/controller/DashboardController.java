@@ -1,5 +1,6 @@
 package com.elwinsh.store.controller;
 
+import com.elwinsh.store.dto.DashboardChartsDto;
 import com.elwinsh.store.dto.ProductFormDto;
 import com.elwinsh.store.dto.StaffCreateRequest;
 import com.elwinsh.store.entity.BranchInventory;
@@ -9,12 +10,18 @@ import com.elwinsh.store.entity.enums.Role;
 import com.elwinsh.store.security.CustomUserDetails;
 import com.elwinsh.store.service.DashboardService;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,8 +31,9 @@ import java.util.Optional;
  * <p>Protected by SecurityConfig: only `MANAGER` and `OWNER` can reach these endpoints (`CASHIER`
  * and `TECHNICIAN` receive 403 Access Denied).
  *
- * <p>Every branch-scoped method calls `dashboardService.resolveBranchScope(currentUser, branchId)`
- * so a Branch Manager can never view or modify another branch by editing `?branchId=` in the URL.
+ * <p>Every branch-scoped method (including JSON charts & CSV exports) calls
+ * `dashboardService.resolveBranchScope(currentUser, branchId)` so a Branch Manager can never view
+ * or export another branch by editing `?branchId=` in the URL.
  */
 @Controller
 @RequestMapping("/dashboard")
@@ -38,13 +46,9 @@ public class DashboardController {
     }
 
     // =========================================================
-    // 1. Overview Analytics & Alerts Dashboard (`/dashboard`)
+    // 1. Overview Analytics, Charts API & Alerts (`/dashboard`)
     // =========================================================
 
-    /**
-     * Main dashboard landing page showing KPIs, alert previews, recent sales, and (for OWNER) a
-     * side-by-side 3-branch performance comparison table.
-     */
     @GetMapping
     public String overview(
             @RequestParam(required = false) Long branchId,
@@ -63,8 +67,6 @@ public class DashboardController {
         model.addAttribute("summary", dashboardService.getSummary(scopeBranchId, period));
         model.addAttribute("recentSales", dashboardService.getRecentSales(scopeBranchId, period));
 
-        // Preview top 6 alerts right on the overview page; full lists live on
-        // `/dashboard/inventory`
         model.addAttribute(
                 "lowStockPreview",
                 dashboardService.getLowStockAlerts(scopeBranchId).stream().limit(6).toList());
@@ -74,7 +76,6 @@ public class DashboardController {
                         .limit(6)
                         .toList());
 
-        // Only OWNER sees the 3-branch comparison table
         if (currentUser.getRole() == Role.OWNER) {
             model.addAttribute("branchComparisons", dashboardService.getBranchComparisons(period));
         }
@@ -82,15 +83,78 @@ public class DashboardController {
         return "dashboard/index";
     }
 
+    /**
+     * JSON endpoint consumed by `dashboard-charts.js` to populate Chart.js graphs. Inherits
+     * `/dashboard/**` security (MANAGER & OWNER only) + strict branch isolation.
+     */
+    @GetMapping("/api/charts")
+    @ResponseBody
+    public DashboardChartsDto chartData(
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false, defaultValue = "30d") String period,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        Long scopeBranchId = dashboardService.resolveBranchScope(currentUser, branchId);
+        return dashboardService.getChartData(scopeBranchId, period);
+    }
+
     // =========================================================
-    // 2. Inventory Restocking & Stock Alerts (`/dashboard/inventory`)
+    // 2. CSV Report Downloads (`/dashboard/export/**`)
     // =========================================================
 
     /**
-     * Displays branch stock levels with 3 filter tabs: - "all": every active product stocked in the
-     * scoped branch(es) - "low": items where `quantity <= reorderLevel` - "slow": in-stock items
-     * unsold for `slow_moving_days` (or never sold)
+     * Streams a UTF-8 CSV file of POS sales for the scoped branch(es) & time window.
+     * `Content-Disposition: attachment` forces the browser to download the file instead of
+     * rendering text.
      */
+    @GetMapping("/export/sales")
+    public ResponseEntity<byte[]> exportSalesCsv(
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false, defaultValue = "30d") String period,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        Long scopeBranchId = dashboardService.resolveBranchScope(currentUser, branchId);
+        String csv = dashboardService.buildSalesCsv(scopeBranchId, period);
+
+        String branchTag = (scopeBranchId == null) ? "all-branches" : "branch-" + scopeBranchId;
+        String safePeriod = period.replaceAll("[^a-zA-Z0-9_-]", "");
+        String filename =
+                "elwinsh-sales-" + branchTag + "-" + safePeriod + "-" + LocalDate.now() + ".csv";
+
+        return buildCsvDownloadResponse(csv, filename);
+    }
+
+    /**
+     * Streams a UTF-8 CSV file of branch inventory matching the active alert tab (`all`, `low`,
+     * `slow`).
+     */
+    @GetMapping("/export/inventory")
+    public ResponseEntity<byte[]> exportInventoryCsv(
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false, defaultValue = "all") String tab,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        Long scopeBranchId = dashboardService.resolveBranchScope(currentUser, branchId);
+        String csv = dashboardService.buildInventoryCsv(scopeBranchId, tab);
+
+        String branchTag = (scopeBranchId == null) ? "all-branches" : "branch-" + scopeBranchId;
+        String safeTab = tab.replaceAll("[^a-zA-Z0-9_-]", "");
+        String filename =
+                "elwinsh-inventory-" + branchTag + "-" + safeTab + "-" + LocalDate.now() + ".csv";
+
+        return buildCsvDownloadResponse(csv, filename);
+    }
+
+    private ResponseEntity<byte[]> buildCsvDownloadResponse(String csvContent, String filename) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.setContentDisposition(ContentDisposition.attachment().filename(filename).build());
+        return ResponseEntity.ok()
+                .headers(headers)
+                .body(csvContent.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // =========================================================
+    // 3. Inventory Restocking & Stock Alerts (`/dashboard/inventory`)
+    // =========================================================
+
     @GetMapping("/inventory")
     public String inventory(
             @RequestParam(required = false) Long branchId,
@@ -127,10 +191,6 @@ public class DashboardController {
         return "dashboard/inventory";
     }
 
-    /**
-     * Inline stock restock / reorder-threshold update using Post/Redirect/Get (PRG). Preserves the
-     * user's current `tab` and `branchId` query params so the table doesn't jump back to default.
-     */
     @PostMapping("/inventory/{id}/update")
     public String updateInventory(
             @PathVariable Long id,
@@ -158,8 +218,6 @@ public class DashboardController {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
 
-        // RedirectAttributes.addAttribute(...) appends clean URL query params instead of manual
-        // string concat
         redirectAttributes.addAttribute("tab", returnTab);
         if (currentUser.getBranchId() == null && returnBranchId != null) {
             redirectAttributes.addAttribute("branchId", returnBranchId);
@@ -168,7 +226,7 @@ public class DashboardController {
     }
 
     // =========================================================
-    // 3. Master Product Catalog CRUD (`/dashboard/products/**`)
+    // 4. Master Product Catalog CRUD (`/dashboard/products/**`)
     // =========================================================
 
     @GetMapping("/products")
@@ -178,7 +236,6 @@ public class DashboardController {
         return "dashboard/products";
     }
 
-    /** Renders the shared `product-form.html` in CREATE mode (`isEdit = false`). */
     @GetMapping("/products/new")
     public String newProductForm(
             @AuthenticationPrincipal CustomUserDetails currentUser, Model model) {
@@ -208,10 +265,6 @@ public class DashboardController {
         }
     }
 
-    /**
-     * Renders the exact same `product-form.html` template in EDIT mode (`isEdit = true`),
-     * pre-populated with the existing product's values via `ProductFormDto.fromEntity(...)`.
-     */
     @GetMapping("/products/{id}/edit")
     public String editProductForm(
             @PathVariable Long id,
@@ -247,7 +300,6 @@ public class DashboardController {
         }
     }
 
-    /** Soft-deletes or reactivates a product (`active = !active`). */
     @PostMapping("/products/{id}/toggle")
     public String toggleProductActive(
             @PathVariable Long id, RedirectAttributes redirectAttributes) {
@@ -267,7 +319,7 @@ public class DashboardController {
     }
 
     // =========================================================
-    // 4. Staff Management (`/dashboard/staff/**`)
+    // 5. Staff Management (`/dashboard/staff/**`)
     // =========================================================
 
     @GetMapping("/staff")
@@ -277,9 +329,6 @@ public class DashboardController {
             Model model) {
         Long scopeBranchId = dashboardService.resolveBranchScope(currentUser, branchId);
 
-        // UI role guardrail (also strictly enforced server-side inside
-        // DashboardService.createStaff):
-        // OWNER can create any role; MANAGER can only create CASHIER or TECHNICIAN.
         List<Role> allowedRoles =
                 (currentUser.getRole() == Role.OWNER)
                         ? List.of(Role.CASHIER, Role.TECHNICIAN, Role.MANAGER, Role.OWNER)

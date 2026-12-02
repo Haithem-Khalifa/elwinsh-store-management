@@ -1,6 +1,6 @@
 /* =========================================================
    Management & Analytics Dashboard Stylesheet
-   Enterprise sidebar + work-focused KPI, table, and form UI
+   Enterprise sidebar + work-focused KPI, table, chart & form UI
    ========================================================= */
 
 * {
@@ -381,6 +381,20 @@ a {
   color: var(--muted);
 }
 
+/* --- Charts Layout (Chart.js) --- */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.chart-box {
+  position: relative;
+  height: 270px;
+  width: 100%;
+}
+
 /* --- Panels, Grids & Tables --- */
 .panel {
   background: var(--surface);
@@ -577,6 +591,7 @@ a {
 
 /* Responsive adjustments */
 @media (max-width: 1080px) {
+  .charts-grid,
   .split-2,
   .split-staff {
     grid-template-columns: 1fr;
