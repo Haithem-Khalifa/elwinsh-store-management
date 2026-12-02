@@ -4,6 +4,13 @@ import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Tracks live stock quantity, low-stock threshold, and last sale date for one Product at one
+ * Branch.
+ *
+ * <p>`@UniqueConstraint` mirrors MariaDB's `uq_branch_product` rule so a branch can never have two
+ * separate inventory rows for the same product.
+ */
 @Entity
 @Table(
         name = "branch_inventory",
@@ -31,6 +38,8 @@ public class BranchInventory {
     @Column(name = "reorder_level", nullable = false)
     private int reorderLevel = 5;
 
+    // Updated on every POS sale; compared against `store_settings.slow_moving_days` for slow-moving
+    // alerts
     @Column(name = "last_sold_at")
     private LocalDateTime lastSoldAt;
 
@@ -45,6 +54,10 @@ public class BranchInventory {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /**
+     * Domain helper (not a DB column). Because it starts with `is`, Thymeleaf reads it directly as
+     * `${bi.lowStock}` on product-detail.html and dashboard alert tables.
+     */
     public boolean isLowStock() {
         return this.quantity <= this.reorderLevel;
     }

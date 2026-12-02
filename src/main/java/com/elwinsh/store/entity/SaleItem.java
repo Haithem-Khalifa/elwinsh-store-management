@@ -4,6 +4,10 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 
+/**
+ * Individual product line inside a POS receipt (`sale_items` table). Owns the `sale_id` foreign key
+ * side of the bidirectional `Sale` <-> `SaleItem` relationship.
+ */
 @Entity
 @Table(name = "sale_items")
 public class SaleItem {
@@ -23,6 +27,8 @@ public class SaleItem {
     @Column(nullable = false)
     private int quantity;
 
+    // Historical price snapshot: preserves what the customer actually paid even if Product.price
+    // changes later
     @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 

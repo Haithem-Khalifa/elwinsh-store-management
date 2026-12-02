@@ -20,6 +20,7 @@
             number (IMEI/SN) or registered customer phone number.
           </p>
 
+          <!-- Supports searching by either serial number (single match) or phone number (list of devices) -->
           <form th:action="@{/store/warranty}" method="get" class="lookup-form">
             <select name="type">
               <option value="serial" th:selected="${searchType == 'serial'}">
@@ -42,7 +43,7 @@
           </form>
         </section>
 
-        <!-- Not Found -->
+        <!-- Empty search result -->
         <section
           th:if="${searched and #lists.isEmpty(warranties)}"
           class="lookup-card"
@@ -60,7 +61,11 @@
           </p>
         </section>
 
-        <!-- Warranty Results -->
+        <!--
+            Unified loop for both search types (StoreController wraps single serial matches in a 1-item List).
+            `w.currentlyValid` calls `Warranty.isCurrentlyValid()`, which checks BOTH status == ACTIVE
+            and that today's date has not passed `endDate`.
+        -->
         <section th:each="w : ${warranties}" class="lookup-card">
           <div
             style="

@@ -4,6 +4,10 @@ import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Customer directory used for POS receipts, warranty registration, and repair tickets. `phone` is
+ * unique so returning customers are matched automatically at checkout or repair intake.
+ */
 @Entity
 @Table(name = "customers")
 public class Customer {

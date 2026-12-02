@@ -7,6 +7,8 @@
     <link rel="stylesheet" th:href="@{/css/auth.css}" />
   </head>
   <body>
+    <!-- Rendered via SecurityConfig.exceptionHandling().accessDeniedPage("/access-denied")
+         whenever a logged-in staff member tries to visit a URL outside their role -->
     <main class="auth-wrapper">
       <div class="status-card" style="text-align: center">
         <h2 style="color: #dc2626; margin-bottom: 10px">403 — Access Denied</h2>

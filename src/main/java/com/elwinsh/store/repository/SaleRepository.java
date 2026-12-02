@@ -10,16 +10,26 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/** Data access layer for POS sales receipts (`sales`). */
 public interface SaleRepository extends JpaRepository<Sale, Long> {
 
+    /**
+     * Loads a complete printable receipt in ONE query: - `JOIN FETCH` for mandatory links
+     * (`branch`, `cashier`) - `LEFT JOIN FETCH` for optional `customer` (walk-in buyers have NULL
+     * customer_id) - `LEFT JOIN FETCH s.items i LEFT JOIN FETCH i.product` pulls every line item
+     * and its Product name
+     */
     @Query(
             "SELECT s FROM Sale s JOIN FETCH s.branch JOIN FETCH s.cashier LEFT JOIN FETCH"
                 + " s.customer LEFT JOIN FETCH s.items i LEFT JOIN FETCH i.product WHERE"
                 + " s.invoiceNumber = :invoiceNumber")
     Optional<Sale> findByInvoiceNumberWithDetails(@Param("invoiceNumber") String invoiceNumber);
 
+    // Recent sales list for one branch, newest first
     List<Sale> findByBranchIdOrderBySaleDateDesc(Long branchId);
 
+    // Date-range queries (e.g., today's sales or monthly revenue) for Branch Manager vs. Owner
+    // analytics
     List<Sale> findByBranchIdAndSaleDateBetweenOrderBySaleDateDesc(
             Long branchId, LocalDateTime start, LocalDateTime end);
 

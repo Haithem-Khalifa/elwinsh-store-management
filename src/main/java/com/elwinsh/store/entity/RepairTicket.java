@@ -8,6 +8,11 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Tracks a customer device repair from drop-off (`RECEIVED`) through completion (`COMPLETED`).
+ * Shared between the internal Repair Desk (`/pos/repairs`) and the public tracker
+ * (`/store/track-repair`).
+ */
 @Entity
 @Table(name = "repair_tickets")
 public class RepairTicket {
@@ -27,6 +32,8 @@ public class RepairTicket {
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
 
+    // Nullable at intake: starts NULL when a cashier creates the ticket until a technician claims
+    // it
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "technician_id")
     private User technician;
@@ -40,6 +47,7 @@ public class RepairTicket {
     @Column(name = "issue_description", nullable = false, columnDefinition = "TEXT")
     private String issueDescription;
 
+    // Nullable: linked only if the technician verifies an active El Winsh warranty for this device
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "warranty_id")
     private Warranty warranty;
@@ -57,6 +65,7 @@ public class RepairTicket {
     @Column(name = "final_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal finalAmount = BigDecimal.ZERO;
 
+    // Nullable until the customer picks up and pays for the repaired device
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", length = 20)
     private PaymentMethod paymentMethod;
@@ -86,6 +95,10 @@ public class RepairTicket {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /**
+     * Keeps `finalAmount = max(0, repairFee - warrantyDiscount)`. Uses `BigDecimal.subtract()` and
+     * `compareTo()` because Java objects cannot use `-` or `<`.
+     */
     public void recalculateFinalAmount() {
         BigDecimal fee = (this.repairFee != null) ? this.repairFee : BigDecimal.ZERO;
         BigDecimal discount =

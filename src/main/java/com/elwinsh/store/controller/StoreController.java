@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Handles all public Online Store HTTP requests (`/` and `/store/**`). No login is required; if a
+ * staff member IS logged in, `@AuthenticationPrincipal` injects their `CustomUserDetails` so the
+ * navbar can show a quick link to their portal instead of "Staff Login".
+ */
 @Controller
 public class StoreController {
 
@@ -25,6 +30,10 @@ public class StoreController {
         this.storeService = storeService;
     }
 
+    /**
+     * Maps both `/` and `/store` to the main product catalog. `@RequestParam(required = false)`
+     * reads optional URL query strings like `/store?categoryId=1&sort=price_desc`.
+     */
     @GetMapping({"/", "/store"})
     public String catalog(
             @RequestParam(required = false) Long categoryId,
@@ -38,6 +47,9 @@ public class StoreController {
         model.addAttribute(
                 "products", storeService.getCatalog(categoryId, q, branchId, availability, sort));
         model.addAttribute("branches", storeService.getAllBranches());
+
+        // Echo filter parameters back into the Model so dropdowns, search input, and category pills
+        // remember the user's current selection after the page reloads
         model.addAttribute("selectedCategoryId", categoryId);
         model.addAttribute("selectedBranchId", branchId);
         model.addAttribute("selectedAvailability", availability);
@@ -47,6 +59,11 @@ public class StoreController {
         return "store/index";
     }
 
+    /**
+     * `@PathVariable Long id` extracts `{id}` directly from the URL path (e.g.,
+     * `/store/products/7`). Redirects cleanly to `/store` if the product does not exist or was
+     * deactivated.
+     */
     @GetMapping("/store/products/{id}")
     public String productDetail(
             @PathVariable Long id,
@@ -61,6 +78,11 @@ public class StoreController {
         return "store/product-detail";
     }
 
+    /**
+     * Public repair status tracker. The `searched` boolean tells Thymeleaf whether to show the "Not
+     * Found" message (only after the user actually submitted a code, not on the initial empty page
+     * visit).
+     */
     @GetMapping("/store/track-repair")
     public String trackRepair(
             @RequestParam(required = false) String code,
@@ -79,6 +101,11 @@ public class StoreController {
         return "store/track-repair";
     }
 
+    /**
+     * Public warranty lookup supporting two search modes: single serial number OR customer phone.
+     * Converting the single `Optional<Warranty>` into a 0-or-1-element `List<Warranty>` lets the
+     * Thymeleaf template render both modes with one unified `th:each` loop.
+     */
     @GetMapping("/store/warranty")
     public String checkWarranty(
             @RequestParam(required = false) String query,

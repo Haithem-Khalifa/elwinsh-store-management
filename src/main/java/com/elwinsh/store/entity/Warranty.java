@@ -6,6 +6,11 @@ import jakarta.persistence.*;
 
 import java.time.LocalDate;
 
+/**
+ * Device warranty certificate created at POS checkout when a warranted product is sold with a
+ * serial/IMEI. Uses `LocalDate` (date only, matching SQL `DATE`) because coverage lasts through the
+ * end of a calendar day.
+ */
 @Entity
 @Table(name = "warranties")
 public class Warranty {
@@ -41,6 +46,11 @@ public class Warranty {
 
     public Warranty() {}
 
+    /**
+     * Real-time validity check (read in Thymeleaf as `${w.currentlyValid}`). Checks BOTH `status ==
+     * ACTIVE` and `!LocalDate.now().isAfter(endDate)` so an expired warranty is caught immediately
+     * even if nobody updated its `status` column in MariaDB yet.
+     */
     public boolean isCurrentlyValid() {
         return this.status == WarrantyStatus.ACTIVE
                 && this.endDate != null

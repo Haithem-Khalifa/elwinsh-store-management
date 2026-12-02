@@ -9,6 +9,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * POS receipt header. Owns a list of `SaleItem` line items via bidirectional `@OneToMany`.
+ *
+ * <p>HISTORICAL SNAPSHOTS: `taxRateApplied`, `taxAmount`, and `totalAmount` are frozen at checkout
+ * time so future edits to `store_settings.tax_rate` never retroactively change past invoices.
+ */
 @Entity
 @Table(name = "sales")
 public class Sale {
@@ -28,6 +34,7 @@ public class Sale {
     @JoinColumn(name = "cashier_id", nullable = false)
     private User cashier;
 
+    // Nullable for quick walk-in accessory buyers who don't need a warranty or receipt lookup
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "customer_id")
     private Customer customer;
@@ -54,6 +61,13 @@ public class Sale {
     @Column(nullable = false)
     private boolean synced = true;
 
+    /**
+     * Bidirectional parent-child relationship (`Sale` <-> `SaleItem`): - `mappedBy = "sale"`: tells
+     * Hibernate the `sale_id` foreign key already lives on `SaleItem.sale` (without this, Hibernate
+     * would expect a separate join table). - `cascade = CascadeType.ALL`: calling
+     * `saleRepository.save(sale)` saves the Sale AND all its SaleItems together. - `orphanRemoval =
+     * true`: removing a SaleItem from `items` deletes that row from MariaDB automatically.
+     */
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SaleItem> items = new ArrayList<>();
 
@@ -66,7 +80,11 @@ public class Sale {
         }
     }
 
-    // Helper to keep both sides of the relationship in sync
+    /**
+     * ALWAYS use `addItem()` instead of `sale.getItems().add(item)` directly: Because `SaleItem`
+     * owns the `sale_id` foreign key, forgetting `item.setSale(this)` would try to insert `sale_id
+     * = NULL` and fail MariaDB's NOT NULL constraint.
+     */
     public void addItem(SaleItem item) {
         items.add(item);
         item.setSale(this);

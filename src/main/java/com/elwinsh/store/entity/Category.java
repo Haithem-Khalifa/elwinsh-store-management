@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 
 import java.util.Locale;
 
+/**
+ * Master product categories (Smartphones, Accessories, Audio & Earbuds, Smart Watches, Tablets).
+ */
 @Entity
 @Table(name = "categories")
 public class Category {

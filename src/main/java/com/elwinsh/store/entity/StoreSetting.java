@@ -4,6 +4,12 @@ import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Key-value store for Owner-editable global settings (e.g., `tax_rate`, `slow_moving_days`).
+ *
+ * <p>Notice there is NO `@GeneratedValue` here: `setting_key` is a natural String primary key that
+ * we assign explicitly rather than a numeric AUTO_INCREMENT ID.
+ */
 @Entity
 @Table(name = "store_settings")
 public class StoreSetting {
@@ -29,10 +35,8 @@ public class StoreSetting {
         this.description = description;
     }
 
-    // hibernate will run this method before running the insert statement
-    // so if you created an objected but didn't save it, it will have no values
+    // Runs automatically before BOTH new INSERTs and existing UPDATEs so `updated_at` stays fresh
     @PrePersist
-    // this ran before update statement
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();

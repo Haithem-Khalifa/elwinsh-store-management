@@ -7,6 +7,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
+/**
+ * Temporary placeholder routes for POS and Dashboard so we can verify role-based access and branch
+ * context before building the real screens in Phases 6 and 7. @AuthenticationPrincipal injects our
+ * logged-in CustomUserDetails directly from Spring Security (or null if the visitor is an
+ * unauthenticated guest).
+ */
 @Controller
 public class PortalTestController {
 

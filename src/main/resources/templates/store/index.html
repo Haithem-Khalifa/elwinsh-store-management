@@ -7,6 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/store.css}" />
   </head>
   <body>
+    <!-- Inject shared navbar with 'catalog' highlighted -->
     <div
       th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
     ></div>
@@ -33,7 +34,11 @@
           </div>
         </section>
 
-        <!-- Category Pills -->
+        <!--
+            Category Pills:
+            Notice every link forwards `q`, `branchId`, `availability`, and `sort` as URL parameters.
+            That way, clicking a category keeps the user's current search, branch, and sort order intact.
+        -->
         <div class="category-bar">
           <a
             th:href="@{/store(q=${searchQuery}, branchId=${selectedBranchId}, availability=${selectedAvailability}, sort=${selectedSort})}"
@@ -53,7 +58,10 @@
           </a>
         </div>
 
-        <!-- Search, Branch, Availability & Sort Toolbar -->
+        <!--
+            Search, Branch, Availability & Sort Toolbar (GET form so filters live in shareable URLs).
+            Hidden `categoryId` input preserves the active category pill whenever a dropdown auto-submits.
+        -->
         <form th:action="@{/store}" method="get" class="filter-bar">
           <input
             type="hidden"
@@ -75,6 +83,7 @@
 
           <div class="filter-field">
             <label for="branchId">Branch</label>
+            <!-- onchange="this.form.submit()" applies dropdown changes immediately without clicking Filter -->
             <select id="branchId" name="branchId" onchange="this.form.submit()">
               <option value="">All 3 Branches</option>
               <option
@@ -155,7 +164,7 @@
           </div>
         </form>
 
-        <!-- Result Count -->
+        <!-- Result Count using Thymeleaf's built-in `#lists` utility -->
         <div class="results-meta">
           <span
             >Showing
@@ -166,7 +175,7 @@
           >
         </div>
 
-        <!-- Empty State -->
+        <!-- Empty State when no products match -->
         <div th:if="${#lists.isEmpty(products)}" class="empty-state">
           <h3>No products match your filters</h3>
           <p style="margin-bottom: 16px">
@@ -177,12 +186,14 @@
 
         <!-- Product Grid -->
         <section th:if="${!#lists.isEmpty(products)}" class="product-grid">
+          <!-- `@{/store/products/{id}(id=${dto.product.id})}` fills the {id} path variable safely -->
           <a
             th:each="dto : ${products}"
             th:href="@{/store/products/{id}(id=${dto.product.id})}"
             class="product-card"
           >
             <div class="product-img-wrap">
+              <!-- Graceful fallback: hides broken img and displays `.img-fallback` div if file is 404 -->
               <img
                 th:src="${dto.product.imageUrl}"
                 th:alt="${dto.product.nameEn}"
@@ -209,6 +220,7 @@
                 Product Name
               </h2>
 
+              <!-- `#numbers.formatDecimal` formats BigDecimal prices with thousands commas (e.g., 72,999.00) -->
               <div class="product-price">
                 <span
                   th:text="${#numbers.formatDecimal(dto.product.price, 1, 'COMMA', 2, 'POINT')}"
@@ -218,7 +230,7 @@
               </div>
 
               <div class="product-footer">
-                <!-- When a specific branch is selected -->
+                <!-- Mode A: Specific branch selected -> show exact quantity in that branch -->
                 <th:block th:if="${selectedBranchId != null}">
                   <span
                     th:if="${dto.isInStockAtBranch(selectedBranchId)}"
@@ -233,7 +245,7 @@
                   >
                 </th:block>
 
-                <!-- When viewing All Branches -->
+                <!-- Mode B: All Branches -> show how many of the 3 branches carry stock -->
                 <th:block th:if="${selectedBranchId == null}">
                   <span
                     th:if="${dto.inStock}"

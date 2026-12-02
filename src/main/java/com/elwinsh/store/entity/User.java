@@ -6,6 +6,10 @@ import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Maps to the `users` table (staff accounts). Wrapped by `CustomUserDetails` during Spring Security
+ * authentication.
+ */
 @Entity
 @Table(name = "users")
 public class User {
@@ -17,6 +21,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
+    // Stores the one-way BCrypt hash — plain-text passwords are never saved in MariaDB
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
@@ -26,14 +31,24 @@ public class User {
     @Column(unique = true, length = 100)
     private String email;
 
+    // EnumType.STRING writes "CASHIER"/"OWNER" instead of fragile integer positions (0, 1, 2...)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role;
 
+    /**
+     * Many users can belong to one branch. - `FetchType.LAZY` prevents Hibernate from silently
+     * joining `branches` on every User query; when we DO need the branch (like at login), we
+     * explicitly pull it via `LEFT JOIN FETCH`. - Nullable (`optional = true` by default) because
+     * OWNER accounts oversee all 3 branches (`branch_id = NULL`).
+     */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "branch_id")
     private Branch branch;
 
+    // Soft-delete flag: deactivated staff stay in DB to preserve foreign keys on past
+    // sales/repairs,
+    // while `CustomUserDetails.isEnabled()` blocks them from logging in.
     @Column(nullable = false)
     private boolean active = true;
 
@@ -42,8 +57,6 @@ public class User {
 
     public User() {}
 
-    // hibernate will run this method before running the insert statement
-    // so if you created an objected but didn't save it, it will have no values
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {

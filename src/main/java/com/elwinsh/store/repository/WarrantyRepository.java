@@ -9,17 +9,24 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Data access layer for device warranties (`warranties`). Used by both the public Warranty Checker
+ * (`/store/warranty`) and the internal Repair Desk (`/pos/repairs`).
+ */
 public interface WarrantyRepository extends JpaRepository<Warranty, Long> {
 
+    // Loads warranty + product + customer in 1 query for serial/IMEI verification
     @Query(
             "SELECT w FROM Warranty w JOIN FETCH w.product JOIN FETCH w.customer "
                     + "WHERE w.serialNumber = :serialNumber")
     Optional<Warranty> findBySerialNumberWithDetails(@Param("serialNumber") String serialNumber);
 
+    // Lists all warranties registered under a customer's phone number, newest expiration first
     @Query(
             "SELECT w FROM Warranty w JOIN FETCH w.product JOIN FETCH w.customer "
                     + "WHERE w.customer.phone = :phone ORDER BY w.endDate DESC")
     List<Warranty> findByCustomerPhoneWithDetails(@Param("phone") String phone);
 
+    // Prevents registering the same device serial/IMEI twice at POS checkout
     boolean existsBySerialNumber(String serialNumber);
 }

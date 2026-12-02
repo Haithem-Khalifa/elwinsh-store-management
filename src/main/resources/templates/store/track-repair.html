@@ -36,7 +36,7 @@
           </form>
         </section>
 
-        <!-- Not Found -->
+        <!-- Shown only after a search was actually submitted and returned no ticket -->
         <section
           th:if="${searched and ticket == null}"
           class="lookup-card"
@@ -55,7 +55,10 @@
           </p>
         </section>
 
-        <!-- Ticket Found -->
+        <!--
+            `th:with="step=..."` creates a local template variable mapping the RepairStatus enum to a
+            step number (1..5), making it simple to highlight completed vs. current stages below.
+        -->
         <section
           th:if="${ticket != null}"
           class="lookup-card"
@@ -84,6 +87,7 @@
                 Branch
               </p>
             </div>
+            <!-- `#strings.replace` formats enum names like READY_FOR_PICKUP -> READY FOR PICKUP -->
             <span
               class="badge"
               th:classappend="${ticket.status.name() == 'CANCELLED'} ? 'badge-danger' : (${ticket.status.name() == 'COMPLETED' or ticket.status.name() == 'READY_FOR_PICKUP'} ? 'badge-success' : 'badge-warning')"
@@ -93,7 +97,7 @@
             </span>
           </div>
 
-          <!-- Cancelled Notice -->
+          <!-- Cancelled Notice (replaces the 5-stage stepper when status == CANCELLED) -->
           <div
             th:if="${ticket.status.name() == 'CANCELLED'}"
             style="
@@ -109,7 +113,7 @@
             details.
           </div>
 
-          <!-- 5-Stage Progress Bar -->
+          <!-- 5-Stage Progress Bar: stages < step are green ('done'), current stage is blue ('current') -->
           <div th:if="${ticket.status.name() != 'CANCELLED'}" class="stepper">
             <div
               class="step-item"
@@ -147,6 +151,7 @@
             </div>
             <div class="info-box">
               <span>Received Date</span>
+              <!-- `#temporals.format` formats Java 8+ LocalDateTime objects -->
               <strong
                 th:text="${#temporals.format(ticket.createdAt, 'dd MMM yyyy, hh:mm a')}"
                 >Date</strong

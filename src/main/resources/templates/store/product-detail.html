@@ -15,6 +15,7 @@
 
     <main class="page-content">
       <div class="container">
+        <!-- Breadcrumb links back to Catalog or the product's specific category -->
         <div class="breadcrumb">
           <a th:href="@{/store}">&larr; Back to Catalog</a>
           <span> / </span>
@@ -53,6 +54,7 @@
                 th:text="${item.product.category.nameEn}"
                 >Category</span
               >
+              <!-- Only display warranty badge for items with warranty_months > 0 (hides for cases/wallets) -->
               <span
                 th:if="${item.product.warrantyMonths > 0}"
                 class="badge badge-success"
@@ -98,7 +100,11 @@
           </div>
         </section>
 
-        <!-- Per-Branch Availability -->
+        <!--
+            Per-Branch Live Availability:
+            Uses BranchInventory.isLowStock() (read as `bi.lowStock` in Thymeleaf) to switch
+            between green (In Stock), yellow (Low Stock), and red (Out of Stock) badges.
+        -->
         <section class="panel-card">
           <h2>Live Availability by Branch</h2>
           <div class="branch-grid">

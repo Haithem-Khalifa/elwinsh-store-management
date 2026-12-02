@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
   <body>
-    <!-- Reusable Store Navigation Bar -->
+    <!--
+    Parameterized Thymeleaf Fragment: `navbar(activePage, currentUser)`
+    Defined once here and injected into every storefront page via:
+        th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
+    Passing `activePage` highlights the current tab automatically.
+-->
     <header th:fragment="navbar(activePage, currentUser)" class="store-nav">
       <div class="container nav-inner">
         <a th:href="@{/}" class="brand-link">
@@ -15,6 +20,7 @@
         </a>
 
         <nav class="nav-links">
+          <!-- th:classappend adds 'active' WITHOUT wiping out existing CSS classes -->
           <a
             th:href="@{/store}"
             th:classappend="${activePage == 'catalog'} ? 'active'"
@@ -33,6 +39,7 @@
         </nav>
 
         <div class="nav-actions">
+          <!-- Shown to public guests (currentUser is null) -->
           <a
             th:if="${currentUser == null}"
             th:href="@{/login}"
@@ -40,13 +47,24 @@
             >Staff Login</a
           >
 
+          <!--
+                `<th:block>` is a Thymeleaf-only wrapper that disappears in the final HTML output,
+                so we can apply one `th:if` to two sibling elements without breaking flexbox CSS.
+            -->
           <th:block th:if="${currentUser != null}">
+            <!-- Routes staff directly to their role's home portal -->
             <a
               th:href="${currentUser.role.name() == 'CASHIER' ? '/pos' : (currentUser.role.name() == 'TECHNICIAN' ? '/pos/repairs' : '/dashboard')}"
               class="btn btn-outline"
             >
               <span th:text="${currentUser.fullName}">Staff</span> Portal
             </a>
+
+            <!--
+                    Logout MUST be a POST <form> with `th:action` (not an <a> link):
+                    Spring Security blocks GET /logout to prevent CSRF logout attacks,
+                    and `th:action` automatically injects the hidden `_csrf` token.
+                -->
             <form th:action="@{/logout}" method="post" style="display: inline">
               <button type="submit" class="btn btn-ghost">Logout</button>
             </form>
@@ -55,7 +73,7 @@
       </div>
     </header>
 
-    <!-- Reusable Store Footer -->
+    <!-- Reusable Store Footer Fragment -->
     <footer th:fragment="footer" class="store-footer">
       <div class="container footer-inner">
         <div>

@@ -5,10 +5,18 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
+/**
+ * Maps to the `branches` table (El Geish, El Fondoq, El Gomhoria in Zefta).
+ *
+ * <p>`@Entity` marks this class as a JPA database table representation. `@Table(name = "branches")`
+ * links the singular Java class name to the plural MariaDB table name.
+ */
 @Entity
 @Table(name = "branches")
 public class Branch {
 
+    // `@Id` marks the PRIMARY KEY.
+    // `GenerationType.IDENTITY` delegates ID assignment to MariaDB's `AUTO_INCREMENT`.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -28,13 +36,19 @@ public class Branch {
     @Column(length = 20)
     private String phone;
 
+    // `updatable = false` guarantees Hibernate never overwrites the creation timestamp on UPDATEs
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    // Required by JPA: Hibernate calls this empty no-arg constructor whenever it reads rows from
+    // MariaDB
     public Branch() {}
 
-    // hibernate will run this method before running the insert statement
-    // so if you created an objected but didn't save it, it will have no values
+    /**
+     * JPA Lifecycle Hook — runs automatically right before Hibernate executes an `INSERT`.
+     * Preferred over setting timestamps in the constructor, because constructors also run when
+     * Hibernate instantiates existing rows from SELECT queries.
+     */
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {
@@ -42,6 +56,7 @@ public class Branch {
         }
     }
 
+    // Bilingual helper with automatic English fallback if Arabic is missing
     public String getLocalizedName(Locale locale) {
         if (locale != null
                 && "ar".equals(locale.getLanguage())

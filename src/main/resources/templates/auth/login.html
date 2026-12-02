@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Login — El Winsh Store</title>
+    <!-- @{...} resolves paths relative to the app root context safely -->
     <link rel="stylesheet" th:href="@{/css/auth.css}" />
   </head>
   <body>
@@ -16,6 +17,7 @@
       <div class="login-card">
         <section class="login-left">
           <div class="brand-circle">
+            <!-- onerror hides the broken image and reveals the "EW" fallback span if logo.jpg is missing -->
             <img
               th:src="@{/images/logo.jpg}"
               alt="El Winsh Logo"
@@ -33,17 +35,22 @@
         <section class="login-right">
           <h2>Login</h2>
 
+          <!-- ${param.error} checks if ?error=... exists in the URL (set by SecurityConfig.failureUrl) -->
           <div th:if="${param.error}" class="alert alert-error">
             Invalid username, password, or deactivated account.
           </div>
 
+          <!-- ${param.logout} checks if ?logout=... exists in the URL (set by SecurityConfig.logoutSuccessUrl) -->
           <div th:if="${param.logout}" class="alert alert-success">
             You have been logged out successfully.
           </div>
 
+          <!-- IMPORTANT: Using th:action (instead of plain HTML action) makes Thymeleaf automatically
+                     inject the hidden `_csrf` security token required by Spring Security on POST requests -->
           <form th:action="@{/login}" method="post">
             <div class="form-group">
               <label for="username">Username</label>
+              <!-- name="username" and name="password" match Spring Security's default formLogin parameter names -->
               <input
                 type="text"
                 id="username"
