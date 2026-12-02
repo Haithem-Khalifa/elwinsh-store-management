@@ -29,8 +29,8 @@ public interface BranchInventoryRepository extends JpaRepository<BranchInventory
     // Low-stock alerts (single branch & all branches)
     @Query(
             "SELECT bi FROM BranchInventory bi JOIN FETCH bi.product JOIN FETCH bi.branch WHERE"
-                + " bi.branch.id = :branchId AND bi.quantity <= bi.reorderLevel ORDER BY"
-                + " bi.quantity ASC")
+                    + " bi.branch.id = :branchId AND bi.quantity <= bi.reorderLevel ORDER BY"
+                    + " bi.quantity ASC")
     List<BranchInventory> findLowStockByBranch(@Param("branchId") Long branchId);
 
     @Query(
@@ -48,6 +48,11 @@ public interface BranchInventoryRepository extends JpaRepository<BranchInventory
 
     @Query(
             "SELECT bi FROM BranchInventory bi JOIN FETCH bi.product JOIN FETCH bi.branch WHERE"
-                + " bi.quantity > 0 AND (bi.lastSoldAt IS NULL OR bi.lastSoldAt < :cutoffDate)")
+                    + " bi.quantity > 0 AND (bi.lastSoldAt IS NULL OR bi.lastSoldAt < :cutoffDate)")
     List<BranchInventory> findAllSlowMoving(@Param("cutoffDate") LocalDateTime cutoffDate);
+
+    @Query(
+            "SELECT bi FROM BranchInventory bi JOIN FETCH bi.branch JOIN FETCH bi.product p "
+                    + "WHERE p.active = true ORDER BY bi.branch.id ASC")
+    List<BranchInventory> findAllActiveWithBranch();
 }

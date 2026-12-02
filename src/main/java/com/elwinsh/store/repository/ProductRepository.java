@@ -17,14 +17,26 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @Query(
             "SELECT p FROM Product p JOIN FETCH p.category WHERE p.active = true ORDER BY p.nameEn"
-                + " ASC")
+                    + " ASC")
     List<Product> findAllActiveWithCategory();
 
     @Query(
             "SELECT p FROM Product p JOIN FETCH p.category WHERE p.active = true AND p.category.id"
-                + " = :categoryId ORDER BY p.nameEn ASC")
+                    + " = :categoryId ORDER BY p.nameEn ASC")
     List<Product> findActiveByCategoryId(@Param("categoryId") Long categoryId);
 
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.id = :id")
     Optional<Product> findByIdWithCategory(@Param("id") Long id);
+
+    @Query(
+            "SELECT p FROM Product p JOIN FETCH p.category "
+                    + "WHERE p.active = true "
+                    + "AND (:categoryId IS NULL OR p.category.id = :categoryId) "
+                    + "AND (:query IS NULL "
+                    + "     OR LOWER(p.nameEn) LIKE LOWER(CONCAT('%', :query, '%')) "
+                    + "     OR LOWER(COALESCE(p.nameAr, '')) LIKE LOWER(CONCAT('%', :query, '%')) "
+                    + "     OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :query, '%'))) "
+                    + "ORDER BY p.nameEn ASC")
+    List<Product> searchActiveProducts(
+            @Param("categoryId") Long categoryId, @Param("query") String query);
 }

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <body>
+    <!-- Reusable Store Navigation Bar -->
+    <header th:fragment="navbar(activePage, currentUser)" class="store-nav">
+      <div class="container nav-inner">
+        <a th:href="@{/}" class="brand-link">
+          <div class="brand-avatar">
+            <img th:src="@{/images/logo.jpg}" alt="El Winsh Logo" />
+          </div>
+          <div class="brand-text">
+            <strong>EL WINSH</strong>
+            <span>Smartphones, Accessories &amp; Repair</span>
+          </div>
+        </a>
+
+        <nav class="nav-links">
+          <a
+            th:href="@{/store}"
+            th:classappend="${activePage == 'catalog'} ? 'active'"
+            >Catalog</a
+          >
+          <a
+            th:href="@{/store/track-repair}"
+            th:classappend="${activePage == 'repair'} ? 'active'"
+            >Track Repair</a
+          >
+          <a
+            th:href="@{/store/warranty}"
+            th:classappend="${activePage == 'warranty'} ? 'active'"
+            >Check Warranty</a
+          >
+        </nav>
+
+        <div class="nav-actions">
+          <a
+            th:if="${currentUser == null}"
+            th:href="@{/login}"
+            class="btn btn-primary"
+            >Staff Login</a
+          >
+
+          <th:block th:if="${currentUser != null}">
+            <a
+              th:href="${currentUser.role.name() == 'CASHIER' ? '/pos' : (currentUser.role.name() == 'TECHNICIAN' ? '/pos/repairs' : '/dashboard')}"
+              class="btn btn-outline"
+            >
+              <span th:text="${currentUser.fullName}">Staff</span> Portal
+            </a>
+            <form th:action="@{/logout}" method="post" style="display: inline">
+              <button type="submit" class="btn btn-ghost">Logout</button>
+            </form>
+          </th:block>
+        </div>
+      </div>
+    </header>
+
+    <!-- Reusable Store Footer -->
+    <footer th:fragment="footer" class="store-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong style="color: #ffffff">El Winsh Store</strong> &mdash; Zefta,
+          El Gharbia (3 Branches)
+        </div>
+        <div class="footer-links">
+          <a th:href="@{/store}">Products</a>
+          <a th:href="@{/store/track-repair}">Track Repair</a>
+          <a th:href="@{/store/warranty}">Warranty Check</a>
+          <a th:href="@{/login}">Staff Portal</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

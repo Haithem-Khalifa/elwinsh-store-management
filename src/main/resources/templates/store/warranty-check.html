@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Check Warranty Status — El Winsh Store</title>
+    <link rel="stylesheet" th:href="@{/css/store.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/store-layout :: navbar('warranty', ${currentUser})}"
+    ></div>
+
+    <main class="page-content">
+      <div class="container">
+        <section class="lookup-card">
+          <h1>Check Device Warranty</h1>
+          <p class="subtitle">
+            Verify remaining El Winsh warranty coverage using your device serial
+            number (IMEI/SN) or registered customer phone number.
+          </p>
+
+          <form th:action="@{/store/warranty}" method="get" class="lookup-form">
+            <select name="type">
+              <option value="serial" th:selected="${searchType == 'serial'}">
+                Serial Number
+              </option>
+              <option value="phone" th:selected="${searchType == 'phone'}">
+                Customer Phone
+              </option>
+            </select>
+            <input
+              type="text"
+              name="query"
+              th:value="${searchQuery}"
+              placeholder="Enter serial number or phone number..."
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              Check Warranty
+            </button>
+          </form>
+        </section>
+
+        <!-- Not Found -->
+        <section
+          th:if="${searched and #lists.isEmpty(warranties)}"
+          class="lookup-card"
+          style="text-align: center"
+        >
+          <span class="badge badge-danger" style="margin-bottom: 10px"
+            >No Record Found</span
+          >
+          <h2 style="margin-bottom: 8px">
+            No warranty found for "<span th:text="${searchQuery}">QUERY</span>"
+          </h2>
+          <p style="color: #64748b">
+            Check the serial number or try searching with the phone number used
+            during purchase.
+          </p>
+        </section>
+
+        <!-- Warranty Results -->
+        <section th:each="w : ${warranties}" class="lookup-card">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              gap: 12px;
+              flex-wrap: wrap;
+            "
+          >
+            <div>
+              <h2 th:text="${w.product.nameEn}">Product Name</h2>
+              <p style="color: #64748b; font-size: 0.9rem">
+                Serial Number: <strong th:text="${w.serialNumber}">SN</strong>
+              </p>
+            </div>
+            <span th:if="${w.currentlyValid}" class="badge badge-success"
+              >Active Warranty</span
+            >
+            <span
+              th:unless="${w.currentlyValid}"
+              class="badge badge-danger"
+              th:text="${w.status.name() == 'VOID' ? 'Voided' : 'Expired'}"
+              >Expired</span
+            >
+          </div>
+
+          <div class="info-grid">
+            <div class="info-box">
+              <span>Customer</span>
+              <strong th:text="${w.customer.fullName}">Name</strong>
+            </div>
+            <div class="info-box">
+              <span>Start Date</span>
+              <strong th:text="${#temporals.format(w.startDate, 'dd MMM yyyy')}"
+                >Start</strong
+              >
+            </div>
+            <div class="info-box">
+              <span>Valid Until</span>
+              <strong th:text="${#temporals.format(w.endDate, 'dd MMM yyyy')}"
+                >End</strong
+              >
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div th:replace="~{fragments/store-layout :: footer}"></div>
+  </body>
+</html>

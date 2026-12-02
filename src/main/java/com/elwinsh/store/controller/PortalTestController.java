@@ -10,11 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class PortalTestController {
 
-    @GetMapping("/")
-    public String storeHome(@AuthenticationPrincipal CustomUserDetails user, Model model) {
-        return renderPortal(model, user, "Public Online Store (/)", "No login required.");
-    }
-
     @GetMapping("/pos")
     public String posHome(@AuthenticationPrincipal CustomUserDetails user, Model model) {
         return renderPortal(

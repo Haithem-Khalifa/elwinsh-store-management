@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title th:text="${item.product.nameEn + ' — El Winsh Store'}">
+      Product Details
+    </title>
+    <link rel="stylesheet" th:href="@{/css/store.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
+    ></div>
+
+    <main class="page-content">
+      <div class="container">
+        <div class="breadcrumb">
+          <a th:href="@{/store}">&larr; Back to Catalog</a>
+          <span> / </span>
+          <a
+            th:href="@{/store(categoryId=${item.product.category.id})}"
+            th:text="${item.product.category.nameEn}"
+            >Category</a
+          >
+        </div>
+
+        <section class="detail-card">
+          <div class="detail-img-box">
+            <img
+              th:src="${item.product.imageUrl}"
+              th:alt="${item.product.nameEn}"
+              onerror="
+                this.style.display = 'none';
+                this.nextElementSibling.style.display = 'flex';
+              "
+            />
+            <div
+              class="img-fallback"
+              th:text="${item.product.brand + ' — No Photo'}"
+            >
+              No Photo
+            </div>
+          </div>
+
+          <div class="detail-info">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <span class="badge badge-info" th:text="${item.product.brand}"
+                >Brand</span
+              >
+              <span
+                class="badge badge-info"
+                th:text="${item.product.category.nameEn}"
+                >Category</span
+              >
+              <span
+                th:if="${item.product.warrantyMonths > 0}"
+                class="badge badge-success"
+                th:text="${item.product.warrantyMonths + ' Months Warranty'}"
+                >Warranty</span
+              >
+            </div>
+
+            <h1 th:text="${item.product.nameEn}">Product Name</h1>
+            <p style="font-size: 0.88rem; color: #64748b">
+              SKU: <strong th:text="${item.product.sku}">ELW-001</strong>
+            </p>
+
+            <div class="detail-price">
+              <span
+                th:text="${#numbers.formatDecimal(item.product.price, 1, 'COMMA', 2, 'POINT')}"
+                >0.00</span
+              >
+              EGP
+            </div>
+
+            <div>
+              <span
+                th:if="${item.inStock}"
+                class="badge badge-success"
+                th:text="${'Available across ' + item.availableBranchCount + ' of 3 branches (' + item.totalStock + ' total units)'}"
+              >
+                Available
+              </span>
+              <span th:unless="${item.inStock}" class="badge badge-danger"
+                >Currently Out of Stock</span
+              >
+            </div>
+
+            <div class="specs-box">
+              <h3>Key Specifications</h3>
+              <p
+                th:text="${item.product.specsEn != null and !item.product.specsEn.isBlank() ? item.product.specsEn : 'Visit any El Winsh branch for full technical details.'}"
+              >
+                Specs
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Per-Branch Availability -->
+        <section class="panel-card">
+          <h2>Live Availability by Branch</h2>
+          <div class="branch-grid">
+            <div th:each="bi : ${item.branchStocks}" class="branch-card">
+              <div class="branch-card-top">
+                <strong th:text="${bi.branch.nameEn}">Branch</strong>
+                <span th:if="${bi.quantity == 0}" class="badge badge-danger"
+                  >Out of Stock</span
+                >
+                <span
+                  th:if="${bi.quantity > 0 and bi.lowStock}"
+                  class="badge badge-warning"
+                  th:text="${'Low Stock (' + bi.quantity + ' left)'}"
+                  >Low Stock</span
+                >
+                <span
+                  th:if="${bi.quantity > 0 and !bi.lowStock}"
+                  class="badge badge-success"
+                  th:text="${'In Stock (' + bi.quantity + ' available)'}"
+                  >In Stock</span
+                >
+              </div>
+              <p th:text="${bi.branch.addressEn}">Address</p>
+              <p
+                style="color: #1d4ed8; font-weight: 600"
+                th:text="${'Phone: ' + bi.branch.phone}"
+              >
+                Phone
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div th:replace="~{fragments/store-layout :: footer}"></div>
+  </body>
+</html>

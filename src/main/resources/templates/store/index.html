@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>El Winsh Online Store — Catalog</title>
+    <link rel="stylesheet" th:href="@{/css/store.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/store-layout :: navbar('catalog', ${currentUser})}"
+    ></div>
+
+    <main class="page-content">
+      <div class="container">
+        <!-- Hero Banner -->
+        <section class="hero-banner">
+          <div>
+            <h1>Browse Live Branch Stock</h1>
+            <p>
+              Check smartphones, tablets, wearables, and accessories available
+              right now across all three El Winsh branches in Zefta before you
+              visit.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <a th:href="@{/store/track-repair}" class="btn hero-btn-light"
+              >Track Repair Status</a
+            >
+            <a th:href="@{/store/warranty}" class="btn hero-btn-translucent"
+              >Verify Warranty</a
+            >
+          </div>
+        </section>
+
+        <!-- Category Pills -->
+        <div class="category-bar">
+          <a
+            th:href="@{/store(q=${searchQuery}, branchId=${selectedBranchId}, availability=${selectedAvailability}, sort=${selectedSort})}"
+            class="cat-pill"
+            th:classappend="${selectedCategoryId == null} ? 'active'"
+          >
+            All Products
+          </a>
+          <a
+            th:each="cat : ${categories}"
+            th:href="@{/store(categoryId=${cat.id}, q=${searchQuery}, branchId=${selectedBranchId}, availability=${selectedAvailability}, sort=${selectedSort})}"
+            class="cat-pill"
+            th:classappend="${selectedCategoryId != null and selectedCategoryId == cat.id} ? 'active'"
+            th:text="${cat.nameEn}"
+          >
+            Category
+          </a>
+        </div>
+
+        <!-- Search, Branch, Availability & Sort Toolbar -->
+        <form th:action="@{/store}" method="get" class="filter-bar">
+          <input
+            type="hidden"
+            name="categoryId"
+            th:if="${selectedCategoryId != null}"
+            th:value="${selectedCategoryId}"
+          />
+
+          <div class="filter-field">
+            <label for="search">Search</label>
+            <input
+              type="text"
+              id="search"
+              name="q"
+              th:value="${searchQuery}"
+              placeholder="Search by model or brand (e.g., iPhone, Samsung, Anker)..."
+            />
+          </div>
+
+          <div class="filter-field">
+            <label for="branchId">Branch</label>
+            <select id="branchId" name="branchId" onchange="this.form.submit()">
+              <option value="">All 3 Branches</option>
+              <option
+                th:each="b : ${branches}"
+                th:value="${b.id}"
+                th:text="${b.nameEn}"
+                th:selected="${selectedBranchId != null and selectedBranchId == b.id}"
+              >
+                Branch
+              </option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label for="availability">Availability</label>
+            <select
+              id="availability"
+              name="availability"
+              onchange="this.form.submit()"
+            >
+              <option
+                value="all"
+                th:selected="${selectedAvailability == 'all'}"
+              >
+                All Items
+              </option>
+              <option
+                value="in_stock"
+                th:selected="${selectedAvailability == 'in_stock'}"
+              >
+                In Stock Only
+              </option>
+              <option
+                value="out_of_stock"
+                th:selected="${selectedAvailability == 'out_of_stock'}"
+              >
+                Out of Stock
+              </option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label for="sort">Sort By</label>
+            <select id="sort" name="sort" onchange="this.form.submit()">
+              <option
+                value="name_asc"
+                th:selected="${selectedSort == 'name_asc'}"
+              >
+                Name: A to Z
+              </option>
+              <option
+                value="price_asc"
+                th:selected="${selectedSort == 'price_asc'}"
+              >
+                Price: Low to High
+              </option>
+              <option
+                value="price_desc"
+                th:selected="${selectedSort == 'price_desc'}"
+              >
+                Price: High to Low
+              </option>
+              <option value="newest" th:selected="${selectedSort == 'newest'}">
+                Newest Added
+              </option>
+              <option
+                value="stock_desc"
+                th:selected="${selectedSort == 'stock_desc'}"
+              >
+                Highest Stock
+              </option>
+            </select>
+          </div>
+
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a th:href="@{/store}" class="btn btn-ghost">Reset</a>
+          </div>
+        </form>
+
+        <!-- Result Count -->
+        <div class="results-meta">
+          <span
+            >Showing
+            <strong th:text="${#lists.size(products)}">0</strong> products</span
+          >
+          <span th:if="${selectedBranchId != null}"
+            >Filtered by selected branch availability</span
+          >
+        </div>
+
+        <!-- Empty State -->
+        <div th:if="${#lists.isEmpty(products)}" class="empty-state">
+          <h3>No products match your filters</h3>
+          <p style="margin-bottom: 16px">
+            Try clearing your search term or switching to All Branches.
+          </p>
+          <a th:href="@{/store}" class="btn btn-primary">Show All Products</a>
+        </div>
+
+        <!-- Product Grid -->
+        <section th:if="${!#lists.isEmpty(products)}" class="product-grid">
+          <a
+            th:each="dto : ${products}"
+            th:href="@{/store/products/{id}(id=${dto.product.id})}"
+            class="product-card"
+          >
+            <div class="product-img-wrap">
+              <img
+                th:src="${dto.product.imageUrl}"
+                th:alt="${dto.product.nameEn}"
+                onerror="
+                  this.style.display = 'none';
+                  this.nextElementSibling.style.display = 'flex';
+                "
+              />
+              <div
+                class="img-fallback"
+                th:text="${dto.product.brand + ' — No Photo'}"
+              >
+                No Photo
+              </div>
+            </div>
+
+            <div class="product-body">
+              <div class="product-meta">
+                <span th:text="${dto.product.brand}">Brand</span>
+                <span th:text="${dto.product.category.nameEn}">Category</span>
+              </div>
+
+              <h2 class="product-title" th:text="${dto.product.nameEn}">
+                Product Name
+              </h2>
+
+              <div class="product-price">
+                <span
+                  th:text="${#numbers.formatDecimal(dto.product.price, 1, 'COMMA', 2, 'POINT')}"
+                  >0.00</span
+                >
+                EGP
+              </div>
+
+              <div class="product-footer">
+                <!-- When a specific branch is selected -->
+                <th:block th:if="${selectedBranchId != null}">
+                  <span
+                    th:if="${dto.isInStockAtBranch(selectedBranchId)}"
+                    class="badge badge-success"
+                    th:text="${dto.getStockAtBranch(selectedBranchId) + ' in this branch'}"
+                    >In Stock</span
+                  >
+                  <span
+                    th:unless="${dto.isInStockAtBranch(selectedBranchId)}"
+                    class="badge badge-danger"
+                    >Out in this branch</span
+                  >
+                </th:block>
+
+                <!-- When viewing All Branches -->
+                <th:block th:if="${selectedBranchId == null}">
+                  <span
+                    th:if="${dto.inStock}"
+                    class="badge badge-success"
+                    th:text="${'In Stock (' + dto.availableBranchCount + '/3 branches)'}"
+                    >In Stock</span
+                  >
+                  <span th:unless="${dto.inStock}" class="badge badge-danger"
+                    >Out of Stock</span
+                  >
+                </th:block>
+
+                <span
+                  style="font-size: 0.82rem; font-weight: 600; color: #2563eb"
+                  >Details &rarr;</span
+                >
+              </div>
+            </div>
+          </a>
+        </section>
+
+        <!-- Our 3 Branches -->
+        <section class="branches-section panel-card">
+          <h2>Our Branches in Zefta</h2>
+          <div class="branch-grid">
+            <div th:each="b : ${branches}" class="branch-card">
+              <strong th:text="${b.nameEn}">Branch Name</strong>
+              <p th:text="${b.addressEn}">Address</p>
+              <p
+                style="color: #1d4ed8; font-weight: 600"
+                th:text="${'Phone: ' + b.phone}"
+              >
+                Phone
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div th:replace="~{fragments/store-layout :: footer}"></div>
+  </body>
+</html>
