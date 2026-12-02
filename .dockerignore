@@ -1,0 +1,8 @@
+target/
+.git/
+.gitignore
+docs/
+*.pdf
+*.log
+.idea/
+.vscode/
