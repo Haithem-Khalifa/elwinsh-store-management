@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>New Repair Ticket — El Winsh POS</title>
+    <link rel="stylesheet" th:href="@{/css/pos.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/pos-layout :: topbar('repairs', ${currentUser}, ${activeBranch}, ${allBranches}, '/pos/repairs/new')}"
+    ></div>
+
+    <main class="page-wrap" style="max-width: 820px">
+      <div class="page-header">
+        <div>
+          <h1 style="font-size: 1.45rem">New Repair Intake</h1>
+          <p
+            style="font-size: 0.88rem; color: #64748b"
+            th:text="${activeBranch.nameEn}"
+          >
+            Branch
+          </p>
+        </div>
+        <a
+          th:href="@{/pos/repairs(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="btn btn-outline"
+        >
+          &larr; Back to Queue
+        </a>
+      </div>
+
+      <!-- Flash validation error returned by RepairController via RedirectAttributes -->
+      <div
+        th:if="${errorMessage}"
+        class="flash-alert flash-error"
+        th:text="${errorMessage}"
+      >
+        Error
+      </div>
+
+      <section class="panel">
+        <!--
+            `th:object="${repairForm}"` binds form inputs (`th:field="*{...}"`) cleanly to `RepairCreateRequest`.
+            Using `th:action="@{/pos/repairs/new}"` automatically injects the hidden Spring Security `_csrf` token.
+        -->
+        <form
+          th:action="@{/pos/repairs/new}"
+          th:object="${repairForm}"
+          method="post"
+          class="form-stack"
+        >
+          <input type="hidden" th:field="*{branchId}" />
+
+          <!-- Step 1: Optional Serial / IMEI Scan for Instant Warranty Auto-Fill -->
+          <div class="field-group">
+            <label for="serialNumberInput"
+              >Device Serial / IMEI (Scan or type to check El Winsh
+              warranty)</label
+            >
+            <div class="inline-verify-row">
+              <input
+                type="text"
+                id="serialNumberInput"
+                th:field="*{serialNumber}"
+                placeholder="Optional — e.g., SN-A55-1001 (press Enter or click Verify)"
+                autofocus
+              />
+              <button
+                type="button"
+                id="verifyWarrantyBtn"
+                class="btn btn-outline"
+              >
+                Verify Warranty
+              </button>
+            </div>
+            <div id="warrantyResultBox" class="warranty-result-box"></div>
+          </div>
+
+          <!-- Step 2: Customer Details (with returning-customer phone autocomplete) -->
+          <div class="form-grid-2" style="gap: 14px; margin-bottom: 0">
+            <div class="field-group autocomplete-wrap">
+              <label for="repairCustomerPhone">Customer Phone *</label>
+              <input
+                type="text"
+                id="repairCustomerPhone"
+                th:field="*{customerPhone}"
+                placeholder="010xxxxxxxx"
+                autocomplete="off"
+                required
+              />
+              <div
+                id="repairCustomerSuggestions"
+                class="autocomplete-list"
+              ></div>
+            </div>
+
+            <div class="field-group">
+              <label for="repairCustomerName">Customer Full Name *</label>
+              <input
+                type="text"
+                id="repairCustomerName"
+                th:field="*{customerName}"
+                placeholder="Required for new customers"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="repairCustomerEmail">Customer Email (Optional)</label>
+            <input
+              type="email"
+              id="repairCustomerEmail"
+              th:field="*{customerEmail}"
+              placeholder="customer@example.com"
+            />
+          </div>
+
+          <!-- Step 3: Device Model & Reported Fault -->
+          <div class="field-group">
+            <label for="deviceModelInput">Device Model *</label>
+            <input
+              type="text"
+              id="deviceModelInput"
+              th:field="*{deviceModel}"
+              placeholder="e.g., Samsung Galaxy A55 5G, iPhone 17, AirPods 4"
+              required
+            />
+          </div>
+
+          <div class="field-group">
+            <label for="issueDescription"
+              >Reported Issue / Intake Notes *</label
+            >
+            <textarea
+              id="issueDescription"
+              th:field="*{issueDescription}"
+              placeholder="Describe the customer's fault, visible scratches, accessories left with device..."
+              required
+            ></textarea>
+          </div>
+
+          <div
+            style="
+              display: flex;
+              justify-content: flex-end;
+              gap: 10px;
+              padding-top: 6px;
+            "
+          >
+            <a
+              th:href="@{/pos/repairs(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+              class="btn btn-outline"
+              >Cancel</a
+            >
+            <button
+              type="submit"
+              class="btn btn-primary"
+              style="padding: 11px 22px"
+            >
+              Create Ticket &amp; Generate Tracking Code
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script th:src="@{/js/repairs.js}"></script>
+  </body>
+</html>

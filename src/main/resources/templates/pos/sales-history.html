@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sales History — El Winsh POS</title>
+    <link rel="stylesheet" th:href="@{/css/pos.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/pos-layout :: topbar('sales', ${currentUser}, ${activeBranch}, ${allBranches}, '/pos/sales')}"
+    ></div>
+
+    <main class="page-wrap">
+      <div class="page-header">
+        <div>
+          <h1 style="font-size: 1.4rem">Branch Sales History</h1>
+          <p
+            style="font-size: 0.88rem; color: #64748b"
+            th:text="${activeBranch.nameEn}"
+          >
+            Branch
+          </p>
+        </div>
+        <a
+          th:href="@{/pos(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="btn btn-primary"
+        >
+          + New POS Sale
+        </a>
+      </div>
+
+      <section class="panel">
+        <div
+          th:if="${#lists.isEmpty(sales)}"
+          style="text-align: center; padding: 36px; color: #64748b"
+        >
+          No sales recorded at this branch yet. Complete your first checkout on
+          the POS Terminal!
+        </div>
+
+        <!-- Notice we only read fields fetched by `SaleRepository.findByBranchIdWithDetails`
+             (sale columns + cashier + optional customer) so we never trigger LazyInitializationException -->
+        <table th:if="${!#lists.isEmpty(sales)}" class="data-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Date &amp; Time</th>
+              <th>Cashier</th>
+              <th>Customer</th>
+              <th>Payment</th>
+              <th>Total</th>
+              <th>Receipt</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="s : ${sales}">
+              <td><strong th:text="${s.invoiceNumber}">INV</strong></td>
+              <td
+                th:text="${#temporals.format(s.saleDate, 'dd MMM yyyy, hh:mm a')}"
+              >
+                Date
+              </td>
+              <td th:text="${s.cashier.fullName}">Cashier</td>
+              <td
+                th:text="${s.customer != null ? s.customer.fullName + ' (' + s.customer.phone + ')' : 'Walk-in'}"
+              >
+                Customer
+              </td>
+              <td>
+                <span
+                  class="badge badge-info"
+                  th:text="${#strings.replace(s.paymentMethod.name(), '_', ' ')}"
+                  >CASH</span
+                >
+              </td>
+              <td>
+                <strong
+                  th:text="${#numbers.formatDecimal(s.totalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</strong
+                >
+              </td>
+              <td>
+                <a
+                  th:href="@{/pos/receipt/{inv}(inv=${s.invoiceNumber})}"
+                  class="btn btn-outline"
+                  style="padding: 5px 10px; font-size: 0.8rem"
+                >
+                  View / Print
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </body>
+</html>

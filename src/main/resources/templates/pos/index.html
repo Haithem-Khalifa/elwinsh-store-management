@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>POS Terminal — El Winsh Store</title>
+
+    <!--
+        Spring Security CSRF Meta Tags:
+        Normal <form th:action="..."> gets a hidden `_csrf` input automatically,
+        but JavaScript `fetch('/pos/api/checkout')` calls must send the token in an HTTP header.
+        `pos.js` reads these two meta tags and attaches them to the POST request.
+    -->
+    <meta name="_csrf" th:content="${_csrf.token}" />
+    <meta name="_csrf_header" th:content="${_csrf.headerName}" />
+
+    <link rel="stylesheet" th:href="@{/css/pos.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/pos-layout :: topbar('pos', ${currentUser}, ${activeBranch}, ${allBranches}, '/pos')}"
+    ></div>
+
+    <!-- Pass branch ID & live tax_rate from MariaDB to `pos.js` via clean HTML5 data-* attributes -->
+    <main
+      class="pos-workspace"
+      id="posConfig"
+      th:attr="data-branch-id=${activeBranch.id}, data-tax-rate=${taxRate}"
+    >
+      <!-- LEFT PANEL: Product Search & Live Branch Stock Grid -->
+      <section class="panel">
+        <div class="search-toolbar">
+          <input
+            type="text"
+            id="posSearch"
+            placeholder="Scan SKU / barcode or search model & brand (press Enter to quick-add)..."
+            autofocus
+          />
+          <select id="posCategoryFilter" aria-label="Filter by Category">
+            <option value="">All Categories</option>
+            <option value="Smartphones">Smartphones</option>
+            <option value="Accessories">Accessories</option>
+            <option value="Audio & Earbuds">Audio &amp; Earbuds</option>
+            <option value="Smart Watches">Smart Watches</option>
+            <option value="Tablets">Tablets</option>
+          </select>
+        </div>
+
+        <!--
+            Each tile carries product details in `data-*` attributes so clicking adds to cart instantly
+            with zero server round-trips. Authoritative prices & stock are ALWAYS re-checked by PosService at checkout.
+        -->
+        <div class="pos-product-grid">
+          <button
+            type="button"
+            th:each="bi : ${inventoryList}"
+            class="pos-tile"
+            th:classappend="${bi.quantity == 0} ? 'out-of-stock'"
+            th:attr="data-id=${bi.product.id},
+                             data-sku=${bi.product.sku},
+                             data-name=${bi.product.nameEn},
+                             data-brand=${bi.product.brand},
+                             data-category=${bi.product.category.nameEn},
+                             data-price=${bi.product.price},
+                             data-stock=${bi.quantity},
+                             data-warranty=${bi.product.warrantyMonths}"
+          >
+            <div class="pos-tile-sku">
+              <span th:text="${bi.product.sku}">SKU</span>
+              <span
+                th:if="${bi.product.warrantyMonths > 0}"
+                th:text="${bi.product.warrantyMonths + 'm Wty'}"
+                style="color: #2563eb"
+                >12m Wty</span
+              >
+            </div>
+
+            <div class="pos-tile-name" th:text="${bi.product.nameEn}">
+              Product Name
+            </div>
+
+            <div class="pos-tile-bottom">
+              <span
+                class="pos-tile-price"
+                th:text="${#numbers.formatDecimal(bi.product.price, 1, 'COMMA', 2, 'POINT')}"
+                >0.00</span
+              >
+
+              <span th:if="${bi.quantity == 0}" class="badge badge-danger"
+                >Out</span
+              >
+              <span
+                th:if="${bi.quantity > 0 and bi.lowStock}"
+                class="badge badge-warning"
+                th:text="${bi.quantity + ' left'}"
+                >Low</span
+              >
+              <span
+                th:if="${bi.quantity > 0 and !bi.lowStock}"
+                class="badge badge-success"
+                th:text="${bi.quantity + ' in stock'}"
+                >Stock</span
+              >
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: Active Cart, Customer Details & Checkout -->
+      <aside class="panel cart-panel">
+        <div class="cart-header">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <h2 style="font-size: 1.1rem">Current Sale</h2>
+            <span id="cartCountBadge" class="badge badge-info">0 items</span>
+          </div>
+          <button
+            type="button"
+            id="clearCartBtn"
+            class="btn btn-outline"
+            style="padding: 5px 10px; font-size: 0.8rem"
+          >
+            Clear Cart
+          </button>
+        </div>
+
+        <!-- Inline error/success banner (keeps cart intact if a validation rule fails) -->
+        <div id="posAlert" class="alert-banner"></div>
+
+        <!-- Cart line items rendered dynamically by pos.js -->
+        <div id="cartItemsContainer" class="cart-items"></div>
+
+        <!-- Customer Info (Optional for walk-ins, required when registering warranty serial numbers) -->
+        <div class="section-box">
+          <h3>Customer Details (Required for Warranty)</h3>
+          <div class="form-grid-2">
+            <div class="autocomplete-wrap">
+              <input
+                type="text"
+                id="customerPhone"
+                class="input-sm"
+                placeholder="Phone (search or new)"
+                autocomplete="off"
+              />
+              <div id="customerSuggestions" class="autocomplete-list"></div>
+            </div>
+            <input
+              type="text"
+              id="customerName"
+              class="input-sm"
+              placeholder="Customer full name"
+            />
+          </div>
+          <input
+            type="email"
+            id="customerEmail"
+            class="input-sm"
+            placeholder="Email (optional)"
+          />
+        </div>
+
+        <!-- Payment Method -->
+        <div class="section-box">
+          <h3>Payment Method</h3>
+          <select id="paymentMethod" class="input-sm">
+            <option value="CASH">Cash</option>
+            <option value="CARD">Card / Visa</option>
+            <option value="E_WALLET">
+              E-Wallet (Vodafone Cash / InstaPay)
+            </option>
+          </select>
+        </div>
+
+        <!-- Live Totals Summary -->
+        <div class="totals-box">
+          <div class="totals-row">
+            <span>Subtotal</span>
+            <strong id="summarySubtotal">0.00 EGP</strong>
+          </div>
+          <div class="totals-row">
+            <span>VAT (<span th:text="${taxRate}">14</span>%)</span>
+            <strong id="summaryTax">0.00 EGP</strong>
+          </div>
+          <div class="totals-row grand">
+            <span>Total Due</span>
+            <span id="summaryTotal">0.00 EGP</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          id="checkoutBtn"
+          class="btn btn-primary"
+          style="width: 100%; padding: 13px; font-size: 0.98rem"
+          disabled
+        >
+          Complete Sale &amp; Print Receipt
+        </button>
+      </aside>
+    </main>
+
+    <script th:src="@{/js/pos.js}"></script>
+  </body>
+</html>

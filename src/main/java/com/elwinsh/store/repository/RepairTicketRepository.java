@@ -19,7 +19,7 @@ import java.util.Optional;
  */
 public interface RepairTicketRepository extends JpaRepository<RepairTicket, Long> {
 
-    // Public tracker (`/store/track-repair`) & internal ticket detail lookup
+    // Used by the public tracker (`/store/track-repair`) to load full ticket context in 1 query
     @Query(
             "SELECT r FROM RepairTicket r JOIN FETCH r.branch JOIN FETCH r.customer "
                     + "LEFT JOIN FETCH r.technician LEFT JOIN FETCH r.warranty "
@@ -27,8 +27,19 @@ public interface RepairTicketRepository extends JpaRepository<RepairTicket, Long
     Optional<RepairTicket> findByTrackingCodeWithDetails(
             @Param("trackingCode") String trackingCode);
 
-    // Filters one branch's repair queue by a list of statuses (e.g., all active repairs excluding
-    // COMPLETED/CANCELLED)
+    /**
+     * Used by the internal Repair Desk detail page (`/pos/repairs/{id}`). Chains `LEFT JOIN FETCH
+     * r.warranty w LEFT JOIN FETCH w.product` so Thymeleaf can display the covered product's name
+     * and expiration date without hitting LazyInitializationException.
+     */
+    @Query(
+            "SELECT r FROM RepairTicket r JOIN FETCH r.branch JOIN FETCH r.customer LEFT JOIN FETCH"
+                + " r.technician LEFT JOIN FETCH r.warranty w LEFT JOIN FETCH w.product WHERE r.id"
+                + " = :id")
+    Optional<RepairTicket> findByIdWithDetails(@Param("id") Long id);
+
+    // Filters one branch's repair queue by a list of statuses (e.g., active repairs or ready for
+    // pickup)
     @Query(
             "SELECT r FROM RepairTicket r JOIN FETCH r.customer LEFT JOIN FETCH r.technician LEFT"
                 + " JOIN FETCH r.warranty WHERE r.branch.id = :branchId AND r.status IN :statuses"
@@ -36,9 +47,13 @@ public interface RepairTicketRepository extends JpaRepository<RepairTicket, Long
     List<RepairTicket> findByBranchIdAndStatusIn(
             @Param("branchId") Long branchId, @Param("statuses") List<RepairStatus> statuses);
 
-    // Full repair history for a branch, newest first
+    // Full repair history for a branch, newest first (includes optional warranty for queue badges)
     @Query(
-            "SELECT r FROM RepairTicket r JOIN FETCH r.branch JOIN FETCH r.customer LEFT JOIN FETCH"
-                + " r.technician WHERE r.branch.id = :branchId ORDER BY r.createdAt DESC")
+            "SELECT r FROM RepairTicket r JOIN FETCH r.branch JOIN FETCH r.customer "
+                    + "LEFT JOIN FETCH r.technician LEFT JOIN FETCH r.warranty "
+                    + "WHERE r.branch.id = :branchId ORDER BY r.createdAt DESC")
     List<RepairTicket> findByBranchIdWithDetails(@Param("branchId") Long branchId);
+
+    // Guard check when generating a new unique tracking code
+    boolean existsByTrackingCode(String trackingCode);
 }

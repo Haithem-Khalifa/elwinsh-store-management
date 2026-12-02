@@ -21,8 +21,8 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
      */
     @Query(
             "SELECT s FROM Sale s JOIN FETCH s.branch JOIN FETCH s.cashier LEFT JOIN FETCH"
-                + " s.customer LEFT JOIN FETCH s.items i LEFT JOIN FETCH i.product WHERE"
-                + " s.invoiceNumber = :invoiceNumber")
+                    + " s.customer LEFT JOIN FETCH s.items i LEFT JOIN FETCH i.product WHERE"
+                    + " s.invoiceNumber = :invoiceNumber")
     Optional<Sale> findByInvoiceNumberWithDetails(@Param("invoiceNumber") String invoiceNumber);
 
     // Recent sales list for one branch, newest first
@@ -34,4 +34,11 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
             Long branchId, LocalDateTime start, LocalDateTime end);
 
     List<Sale> findBySaleDateBetweenOrderBySaleDateDesc(LocalDateTime start, LocalDateTime end);
+
+    // Loads recent sales for a branch WITH cashier and optional customer in ONE SQL query
+    // (`LEFT JOIN FETCH s.customer` ensures walk-in sales with customer_id = NULL are not hidden)
+    @Query(
+            "SELECT s FROM Sale s JOIN FETCH s.cashier LEFT JOIN FETCH s.customer "
+                    + "WHERE s.branch.id = :branchId ORDER BY s.saleDate DESC")
+    List<Sale> findByBranchIdWithDetails(@Param("branchId") Long branchId);
 }

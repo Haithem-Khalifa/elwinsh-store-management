@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Repair Desk — El Winsh POS</title>
+    <link rel="stylesheet" th:href="@{/css/pos.css}" />
+  </head>
+  <body>
+    <!-- Shared POS/Repair topbar with 'repairs' active and branch switcher for OWNER -->
+    <div
+      th:replace="~{fragments/pos-layout :: topbar('repairs', ${currentUser}, ${activeBranch}, ${allBranches}, '/pos/repairs')}"
+    ></div>
+
+    <main class="page-wrap">
+      <div class="page-header">
+        <div>
+          <h1 style="font-size: 1.45rem">Repair Desk Queue</h1>
+          <p
+            style="font-size: 0.88rem; color: #64748b"
+            th:text="${activeBranch.nameEn}"
+          >
+            Branch
+          </p>
+        </div>
+        <a
+          th:href="@{/pos/repairs/new(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="btn btn-primary"
+        >
+          + New Repair Ticket
+        </a>
+      </div>
+
+      <!--
+        Queue Filter Tabs:
+        Preserves `branchId` for OWNER so switching between Active / Ready / Closed stays on the same branch.
+    -->
+      <div class="filter-tabs">
+        <a
+          th:href="@{/pos/repairs(filter='active', branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="filter-tab"
+          th:classappend="${activeFilter == 'active'} ? 'active'"
+        >
+          Active Queue
+        </a>
+        <a
+          th:href="@{/pos/repairs(filter='ready', branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="filter-tab"
+          th:classappend="${activeFilter == 'ready'} ? 'active'"
+        >
+          Ready for Pickup
+        </a>
+        <a
+          th:href="@{/pos/repairs(filter='closed', branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="filter-tab"
+          th:classappend="${activeFilter == 'closed'} ? 'active'"
+        >
+          Completed / Cancelled
+        </a>
+        <a
+          th:href="@{/pos/repairs(filter='all', branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+          class="filter-tab"
+          th:classappend="${activeFilter == 'all'} ? 'active'"
+        >
+          All Tickets
+        </a>
+      </div>
+
+      <section class="panel">
+        <div
+          th:if="${#lists.isEmpty(tickets)}"
+          style="text-align: center; padding: 40px; color: #64748b"
+        >
+          No repair tickets in this view. Click
+          <strong>+ New Repair Ticket</strong> to log a device drop-off.
+        </div>
+
+        <table th:if="${!#lists.isEmpty(tickets)}" class="data-table">
+          <thead>
+            <tr>
+              <th>Tracking Code</th>
+              <th>Customer</th>
+              <th>Device &amp; Issue</th>
+              <th>Technician</th>
+              <th>Warranty</th>
+              <th>Status</th>
+              <th>Final Due</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="t : ${tickets}">
+              <td>
+                <strong th:text="${t.trackingCode}">RPR-2026-B1-0000</strong>
+                <div
+                  style="font-size: 0.76rem; color: #64748b"
+                  th:text="${#temporals.format(t.createdAt, 'dd MMM, hh:mm a')}"
+                >
+                  Date
+                </div>
+              </td>
+              <td>
+                <strong th:text="${t.customer.fullName}">Customer</strong>
+                <div
+                  style="font-size: 0.78rem; color: #64748b"
+                  th:text="${t.customer.phone}"
+                >
+                  Phone
+                </div>
+              </td>
+              <td>
+                <strong th:text="${t.deviceModel}">Device</strong>
+                <div
+                  style="
+                    font-size: 0.8rem;
+                    color: #64748b;
+                    max-width: 260px;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                  "
+                  th:text="${t.issueDescription}"
+                >
+                  Issue
+                </div>
+              </td>
+              <td
+                th:text="${t.technician != null ? t.technician.fullName : 'Unassigned'}"
+              >
+                Unassigned
+              </td>
+              <td>
+                <span th:if="${t.warranty != null}" class="badge badge-success"
+                  >Covered</span
+                >
+                <span th:if="${t.warranty == null}" class="badge badge-info"
+                  >Standard</span
+                >
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  th:classappend="${t.status.name() == 'CANCELLED'} ? 'badge-danger' : (${t.status.name() == 'COMPLETED' or t.status.name() == 'READY_FOR_PICKUP'} ? 'badge-success' : 'badge-warning')"
+                  th:text="${#strings.replace(t.status.name(), '_', ' ')}"
+                  >RECEIVED</span
+                >
+              </td>
+              <td>
+                <strong
+                  th:text="${#numbers.formatDecimal(t.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00 EGP</strong
+                >
+              </td>
+              <td>
+                <a
+                  th:href="@{/pos/repairs/{id}(id=${t.id})}"
+                  class="btn btn-outline"
+                  style="padding: 5px 11px; font-size: 0.82rem"
+                >
+                  Open
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </body>
+</html>

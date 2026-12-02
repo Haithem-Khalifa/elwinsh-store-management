@@ -16,21 +16,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class PortalTestController {
 
-    @GetMapping("/pos")
-    public String posHome(@AuthenticationPrincipal CustomUserDetails user, Model model) {
-        return renderPortal(
-                model, user, "POS Sales Screen (/pos)", "Allowed: CASHIER, MANAGER, OWNER");
-    }
-
-    @GetMapping("/pos/repairs")
-    public String repairsHome(@AuthenticationPrincipal CustomUserDetails user, Model model) {
-        return renderPortal(
-                model,
-                user,
-                "Repair Desk (/pos/repairs)",
-                "Allowed: CASHIER, TECHNICIAN, MANAGER, OWNER");
-    }
-
     @GetMapping("/dashboard")
     public String dashboardHome(@AuthenticationPrincipal CustomUserDetails user, Model model) {
         return renderPortal(

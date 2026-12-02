@@ -29,4 +29,9 @@ public interface WarrantyRepository extends JpaRepository<Warranty, Long> {
 
     // Prevents registering the same device serial/IMEI twice at POS checkout
     boolean existsBySerialNumber(String serialNumber);
+
+    // Loads all warranties created during a specific Sale so the printable receipt can list
+    // each device's registered serial number and warranty end date
+    @Query("SELECT w FROM Warranty w JOIN FETCH w.product WHERE w.saleItem.sale.id = :saleId")
+    List<Warranty> findBySaleIdWithProduct(@Param("saleId") Long saleId);
 }

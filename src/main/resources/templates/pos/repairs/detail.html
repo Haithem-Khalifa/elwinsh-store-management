@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title th:text="${ticket.trackingCode + ' — Repair Workbench'}">
+      Repair Ticket
+    </title>
+    <link rel="stylesheet" th:href="@{/css/pos.css}" />
+  </head>
+  <body>
+    <div
+      th:replace="~{fragments/pos-layout :: topbar('repairs', ${currentUser}, ${ticket.branch}, null, null)}"
+    ></div>
+
+    <main
+      class="page-wrap"
+      th:with="isClosed=${ticket.status.name() == 'COMPLETED' or ticket.status.name() == 'CANCELLED'},
+               hasValidWarranty=${ticket.warranty != null and ticket.warranty.currentlyValid},
+               isFullCovered=${hasValidWarranty and (ticket.repairFee.signum() == 0 or ticket.warrantyDiscount.compareTo(ticket.repairFee) ge 0)}"
+    >
+      <!-- Top Header & Print Claim Slip Button (hidden when printing) -->
+      <div class="page-header no-print">
+        <div>
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              flex-wrap: wrap;
+            "
+          >
+            <h1 style="font-size: 1.45rem" th:text="${ticket.trackingCode}">
+              RPR-2026-B1-0000
+            </h1>
+            <span
+              class="badge"
+              th:classappend="${ticket.status.name() == 'CANCELLED'} ? 'badge-danger' : (${ticket.status.name() == 'COMPLETED' or ticket.status.name() == 'READY_FOR_PICKUP'} ? 'badge-success' : 'badge-warning')"
+              th:text="${#strings.replace(ticket.status.name(), '_', ' ')}"
+              >STATUS</span
+            >
+          </div>
+          <p
+            style="font-size: 0.88rem; color: #64748b"
+            th:text="${ticket.deviceModel + ' — ' + ticket.branch.nameEn}"
+          >
+            Device &amp; Branch
+          </p>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <a
+            th:href="@{/pos/repairs(branchId=${currentUser.branchId == null ? ticket.branch.id : null})}"
+            class="btn btn-outline"
+          >
+            &larr; Back to Queue
+          </a>
+          <!-- Direct preview link to what the customer sees on the public storefront -->
+          <a
+            th:href="@{/store/track-repair(code=${ticket.trackingCode})}"
+            target="_blank"
+            class="btn btn-outline"
+          >
+            Public Tracker &nearr;
+          </a>
+          <button
+            type="button"
+            onclick="window.print()"
+            class="btn btn-primary"
+          >
+            Print Claim Slip
+          </button>
+        </div>
+      </div>
+
+      <!-- One-time Flash Alerts from RedirectAttributes -->
+      <div
+        th:if="${successMessage}"
+        class="flash-alert flash-success no-print"
+        th:text="${successMessage}"
+      >
+        Success
+      </div>
+      <div
+        th:if="${errorMessage}"
+        class="flash-alert flash-error no-print"
+        th:text="${errorMessage}"
+      >
+        Error
+      </div>
+
+      <!-- =========================================================
+         PRINTABLE CUSTOMER CLAIM SLIP (Hidden on screen, printed via @media print)
+         ========================================================= -->
+      <section class="claim-slip-print">
+        <div class="receipt-header">
+          <div>
+            <h1 style="font-size: 1.35rem">EL WINSH — REPAIR CLAIM SLIP</h1>
+            <p style="font-size: 0.86rem" th:text="${ticket.branch.nameEn}">
+              Branch
+            </p>
+            <p
+              style="font-size: 0.82rem; color: #475569"
+              th:text="${ticket.branch.addressEn}"
+            >
+              Address
+            </p>
+            <p
+              style="font-size: 0.82rem; color: #475569"
+              th:text="${'Tel: ' + ticket.branch.phone}"
+            >
+              Phone
+            </p>
+          </div>
+          <div style="text-align: right">
+            <div style="font-size: 0.78rem; color: #64748b">TRACKING CODE</div>
+            <div
+              style="font-size: 1.3rem; font-weight: 800"
+              th:text="${ticket.trackingCode}"
+            >
+              RPR-000
+            </div>
+            <div
+              style="font-size: 0.8rem; color: #475569"
+              th:text="${#temporals.format(ticket.createdAt, 'dd MMM yyyy, hh:mm a')}"
+            >
+              Date
+            </div>
+          </div>
+        </div>
+
+        <div class="meta-pairs" style="margin-bottom: 14px">
+          <div class="meta-pair">
+            <span>Customer</span>
+            <strong
+              th:text="${ticket.customer.fullName + ' (' + ticket.customer.phone + ')'}"
+              >Customer</strong
+            >
+          </div>
+          <div class="meta-pair">
+            <span>Device</span>
+            <strong th:text="${ticket.deviceModel}">Device</strong>
+          </div>
+          <div class="meta-pair">
+            <span>Serial / IMEI</span>
+            <strong
+              th:text="${ticket.serialNumber != null ? ticket.serialNumber : 'Not provided'}"
+              >SN</strong
+            >
+          </div>
+          <div class="meta-pair">
+            <span>Status</span>
+            <strong
+              th:text="${#strings.replace(ticket.status.name(), '_', ' ')}"
+              >STATUS</strong
+            >
+          </div>
+        </div>
+
+        <div class="meta-pair" style="margin-bottom: 14px">
+          <span>Reported Issue &amp; Notes</span>
+          <strong th:text="${ticket.issueDescription}">Issue</strong>
+        </div>
+
+        <div class="totals-box" style="margin-bottom: 16px">
+          <div class="totals-row">
+            <span>Repair Fee</span>
+            <strong
+              th:text="${#numbers.formatDecimal(ticket.repairFee, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >0.00</strong
+            >
+          </div>
+          <div class="totals-row">
+            <span>Warranty Discount</span>
+            <strong
+              th:text="${'- ' + #numbers.formatDecimal(ticket.warrantyDiscount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >0.00</strong
+            >
+          </div>
+          <div class="totals-row grand">
+            <span>Final Amount</span>
+            <span
+              th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+              >0.00</span
+            >
+          </div>
+        </div>
+
+        <p style="text-align: center; font-size: 0.84rem; color: #475569">
+          Track your live repair progress anytime online at
+          <strong>/store/track-repair</strong> using code
+          <strong th:text="${ticket.trackingCode}">RPR</strong>. Present this
+          slip at device pickup.
+        </p>
+      </section>
+
+      <!-- =========================================================
+         ON-SCREEN REPAIR WORKBENCH (Hidden during window.print())
+         ========================================================= -->
+      <div class="repair-workbench no-print">
+        <!-- LEFT COLUMN: Customer Overview & Workbench Update Form -->
+        <section class="panel form-stack">
+          <h2
+            style="
+              font-size: 1.1rem;
+              border-bottom: 1px solid #e2e8f0;
+              padding-bottom: 8px;
+            "
+          >
+            Ticket Details &amp; Workbench
+          </h2>
+
+          <div class="meta-pairs">
+            <div class="meta-pair">
+              <span>Customer</span>
+              <strong th:text="${ticket.customer.fullName}">Name</strong>
+              <div
+                style="font-size: 0.8rem; color: #64748b"
+                th:text="${ticket.customer.phone}"
+              >
+                Phone
+              </div>
+            </div>
+            <div class="meta-pair">
+              <span>Received At</span>
+              <strong
+                th:text="${#temporals.format(ticket.createdAt, 'dd MMM yyyy, hh:mm a')}"
+                >Date</strong
+              >
+            </div>
+            <div class="meta-pair">
+              <span>Last Updated</span>
+              <strong
+                th:text="${#temporals.format(ticket.updatedAt, 'dd MMM yyyy, hh:mm a')}"
+                >Date</strong
+              >
+            </div>
+          </div>
+
+          <!-- Editable Form when Ticket is Open -->
+          <form
+            th:if="${!isClosed}"
+            th:action="@{/pos/repairs/{id}/update(id=${ticket.id})}"
+            method="post"
+            class="form-stack"
+          >
+            <div class="form-grid-2" style="gap: 12px; margin-bottom: 0">
+              <div class="field-group">
+                <label for="statusSelect">Workflow Status</label>
+                <select id="statusSelect" name="status">
+                  <option
+                    th:each="st : ${workbenchStatuses}"
+                    th:value="${st}"
+                    th:text="${#strings.replace(st.name(), '_', ' ')}"
+                    th:selected="${ticket.status == st}"
+                  >
+                    STATUS
+                  </option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="techSelect">Assigned Technician</label>
+                <select id="techSelect" name="technicianId">
+                  <option value="">-- Unassigned --</option>
+                  <option
+                    th:each="tech : ${technicians}"
+                    th:value="${tech.id}"
+                    th:text="${tech.fullName}"
+                    th:selected="${ticket.technician != null and ticket.technician.id == tech.id}"
+                  >
+                    Technician
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Serial / IMEI + Live Barcode Verification -->
+            <div class="field-group">
+              <label for="serialNumberInput"
+                >Device Serial / IMEI (Re-verify Warranty)</label
+              >
+              <div class="inline-verify-row">
+                <input
+                  type="text"
+                  id="serialNumberInput"
+                  name="serialNumber"
+                  th:value="${ticket.serialNumber}"
+                  placeholder="Scan or type serial number / IMEI..."
+                />
+                <button
+                  type="button"
+                  id="verifyWarrantyBtn"
+                  class="btn btn-outline"
+                >
+                  Verify Warranty
+                </button>
+              </div>
+              <div id="warrantyResultBox" class="warranty-result-box"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="issueDescription"
+                >Issue Description &amp; Technician Notes</label
+              >
+              <textarea
+                id="issueDescription"
+                name="issueDescription"
+                th:text="${ticket.issueDescription}"
+                required
+              ></textarea>
+            </div>
+
+            <!-- Auto-checked 100% Warranty Coverage toggle (shown only when a valid warranty is linked/verified) -->
+            <div
+              id="fullCoverageWrapper"
+              th:style="${hasValidWarranty} ? 'background:#dcfce7; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px;' : 'display:none; background:#dcfce7; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px;'"
+            >
+              <label
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  cursor: pointer;
+                  font-size: 0.88rem;
+                  font-weight: 700;
+                  color: #15803d;
+                  margin: 0;
+                "
+              >
+                <input
+                  type="checkbox"
+                  id="fullCoverageCheckbox"
+                  name="fullWarrantyCoverage"
+                  value="true"
+                  th:checked="${isFullCovered}"
+                  style="width: auto"
+                />
+                100% Covered by Warranty (auto-matches Repair Fee &mdash; 0.00
+                EGP due)
+              </label>
+            </div>
+
+            <!-- Pricing & Warranty Discount -->
+            <div class="form-grid-2" style="gap: 12px; margin-bottom: 0">
+              <div class="field-group">
+                <label for="repairFeeInput">Repair Fee (EGP)</label>
+                <input
+                  type="number"
+                  id="repairFeeInput"
+                  name="repairFee"
+                  step="0.01"
+                  min="0"
+                  th:value="${ticket.repairFee}"
+                />
+              </div>
+
+              <div class="field-group">
+                <label for="warrantyDiscountInput"
+                  >Warranty Discount (EGP)</label
+                >
+                <!-- Auto-synced & readOnly when 100% Covered is checked; editable if unchecked for partial coverage -->
+                <input
+                  type="number"
+                  id="warrantyDiscountInput"
+                  name="warrantyDiscount"
+                  step="0.01"
+                  min="0"
+                  th:value="${ticket.warrantyDiscount}"
+                />
+              </div>
+            </div>
+
+            <div class="totals-box">
+              <div
+                class="totals-row grand"
+                style="border-top: none; margin-top: 0; padding-top: 0"
+              >
+                <span>Calculated Final Amount Due</span>
+                <span
+                  id="previewFinalAmount"
+                  th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00 EGP</span
+                >
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary"
+              style="width: 100%; padding: 11px"
+            >
+              Save Workbench Updates
+            </button>
+          </form>
+
+          <!-- Read-Only Summary when Ticket is COMPLETED or CANCELLED -->
+          <div th:if="${isClosed}" class="form-stack">
+            <div class="meta-pair">
+              <span>Assigned Technician</span>
+              <strong
+                th:text="${ticket.technician != null ? ticket.technician.fullName : 'Unassigned'}"
+                >Tech</strong
+              >
+            </div>
+            <div class="meta-pair">
+              <span>Serial / IMEI</span>
+              <strong
+                th:text="${ticket.serialNumber != null ? ticket.serialNumber : 'None'}"
+                >SN</strong
+              >
+            </div>
+            <div class="meta-pair">
+              <span>Issue &amp; Technician Notes</span>
+              <strong th:text="${ticket.issueDescription}">Issue</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN: Warranty Status, Complete/Handover & Cancel -->
+        <aside class="form-stack">
+          <!-- Linked Warranty Card -->
+          <section class="panel">
+            <h2 style="font-size: 1rem; margin-bottom: 10px">
+              Warranty Coverage
+            </h2>
+
+            <div
+              th:if="${ticket.warranty != null}"
+              class="flash-alert flash-success"
+              style="margin-bottom: 0"
+            >
+              <div><strong>Verified El Winsh Warranty</strong></div>
+              <div
+                style="font-weight: 500; margin-top: 4px"
+                th:text="${ticket.warranty.product.nameEn}"
+              >
+                Product
+              </div>
+              <div style="font-size: 0.82rem; margin-top: 4px">
+                SN:
+                <strong th:text="${ticket.warranty.serialNumber}">SN</strong>
+                &bull; Valid Until:
+                <strong
+                  th:text="${#temporals.format(ticket.warranty.endDate, 'dd MMM yyyy')}"
+                  >Date</strong
+                >
+              </div>
+            </div>
+
+            <div
+              th:if="${ticket.warranty == null}"
+              style="font-size: 0.88rem; color: #64748b"
+            >
+              No active El Winsh warranty is linked to this ticket. Scan a valid
+              serial number on the left and click
+              <strong>Save Workbench Updates</strong> to link coverage before
+              applying a warranty discount.
+            </div>
+          </section>
+
+          <!-- Complete & Handover Card (Only while Open) -->
+          <section th:if="${!isClosed}" class="panel form-stack">
+            <h2
+              style="
+                font-size: 1rem;
+                border-bottom: 1px solid #e2e8f0;
+                padding-bottom: 8px;
+              "
+            >
+              Complete &amp; Handover Device
+            </h2>
+
+            <div class="totals-box">
+              <div class="totals-row">
+                <span>Saved Repair Fee</span>
+                <strong
+                  th:text="${#numbers.formatDecimal(ticket.repairFee, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</strong
+                >
+              </div>
+              <div class="totals-row">
+                <span>Saved Warranty Discount</span>
+                <strong
+                  th:text="${'- ' + #numbers.formatDecimal(ticket.warrantyDiscount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</strong
+                >
+              </div>
+              <div class="totals-row grand">
+                <span>Amount to Collect</span>
+                <span
+                  th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</span
+                >
+              </div>
+            </div>
+
+            <form
+              th:action="@{/pos/repairs/{id}/complete(id=${ticket.id})}"
+              method="post"
+              class="form-stack"
+            >
+              <!-- `signum() > 0` safely checks BigDecimal > 0: payment method is required only if customer owes money -->
+              <div
+                class="field-group"
+                th:if="${ticket.finalAmount.signum() > 0}"
+              >
+                <label for="handoverPayment">Payment Method *</label>
+                <select id="handoverPayment" name="paymentMethod" required>
+                  <option
+                    th:each="pm : ${paymentMethods}"
+                    th:value="${pm}"
+                    th:text="${#strings.replace(pm.name(), '_', ' ')}"
+                  >
+                    CASH
+                  </option>
+                </select>
+              </div>
+
+              <p
+                th:if="${ticket.finalAmount.signum() == 0}"
+                style="font-size: 0.84rem; color: #15803d; font-weight: 600"
+              >
+                No payment due (0.00 EGP). Ready for free warranty/zero-fee
+                handover.
+              </p>
+
+              <button
+                type="submit"
+                class="btn btn-success"
+                style="width: 100%; padding: 11px"
+              >
+                Mark COMPLETED &amp; Hand Over
+              </button>
+            </form>
+
+            <!-- Cancel Ticket Action -->
+            <form
+              th:action="@{/pos/repairs/{id}/cancel(id=${ticket.id})}"
+              method="post"
+              onsubmit="
+                return confirm(
+                  'Are you sure you want to cancel this repair ticket?',
+                );
+              "
+              style="border-top: 1px solid #e2e8f0; padding-top: 12px"
+            >
+              <button
+                type="submit"
+                class="btn btn-danger-soft"
+                style="width: 100%; padding: 9px"
+              >
+                Cancel Repair Ticket
+              </button>
+            </form>
+          </section>
+
+          <!-- Closed Ticket Summary (When COMPLETED or CANCELLED) -->
+          <section th:if="${isClosed}" class="panel form-stack">
+            <h2 style="font-size: 1rem">Closure Summary</h2>
+            <div class="totals-box">
+              <div class="totals-row">
+                <span>Repair Fee</span>
+                <strong
+                  th:text="${#numbers.formatDecimal(ticket.repairFee, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</strong
+                >
+              </div>
+              <div class="totals-row">
+                <span>Warranty Discount</span>
+                <strong
+                  th:text="${'- ' + #numbers.formatDecimal(ticket.warrantyDiscount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</strong
+                >
+              </div>
+              <div class="totals-row grand">
+                <span>Final Paid</span>
+                <span
+                  th:text="${#numbers.formatDecimal(ticket.finalAmount, 1, 'COMMA', 2, 'POINT') + ' EGP'}"
+                  >0.00</span
+                >
+              </div>
+            </div>
+            <div class="meta-pair" th:if="${ticket.paymentMethod != null}">
+              <span>Payment Method</span>
+              <strong
+                th:text="${#strings.replace(ticket.paymentMethod.name(), '_', ' ')}"
+                >CASH</strong
+              >
+            </div>
+            <div class="meta-pair" th:if="${ticket.completedAt != null}">
+              <span>Completed At</span>
+              <strong
+                th:text="${#temporals.format(ticket.completedAt, 'dd MMM yyyy, hh:mm a')}"
+                >Date</strong
+              >
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <script th:src="@{/js/repairs.js}"></script>
+  </body>
+</html>

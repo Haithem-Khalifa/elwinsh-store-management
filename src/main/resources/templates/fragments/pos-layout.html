@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <body>
+    <!--
+    Shared Staff Workspace Navigation Bar for POS Sales, Sales History, and Repair Desk.
+    Parameters:
+      - activeTab: highlights the current screen ('pos', 'sales', or 'repairs')
+      - currentUser: CustomUserDetails from @AuthenticationPrincipal
+      - activeBranch: the Branch currently being operated
+      - allBranches: list of all 3 branches (used ONLY to render the branch switcher for OWNER)
+      - basePath: URL where OWNER's branch switcher submits (e.g., '/pos', '/pos/sales', '/pos/repairs')
+-->
+    <header
+      th:fragment="topbar(activeTab, currentUser, activeBranch, allBranches, basePath)"
+      class="pos-nav"
+    >
+      <div class="pos-nav-left">
+        <a
+          th:href="@{/store}"
+          class="pos-brand"
+          title="Go to Public Online Store"
+        >
+          <div class="pos-brand-logo">
+            <img th:src="@{/images/logo.jpg}" alt="El Winsh Logo" />
+          </div>
+          <span>EL WINSH POS</span>
+        </a>
+
+        <nav class="pos-nav-links">
+          <!-- Hide POS Sales & History links from TECHNICIAN (who only works in Repair Desk) -->
+          <th:block th:if="${currentUser.role.name() != 'TECHNICIAN'}">
+            <a
+              th:href="@{/pos(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+              th:classappend="${activeTab == 'pos'} ? 'active'"
+              >POS Terminal</a
+            >
+            <a
+              th:href="@{/pos/sales(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+              th:classappend="${activeTab == 'sales'} ? 'active'"
+              >Sales History</a
+            >
+          </th:block>
+
+          <!-- Repair Desk is visible to all 4 staff roles -->
+          <a
+            th:href="@{/pos/repairs(branchId=${currentUser.branchId == null ? activeBranch.id : null})}"
+            th:classappend="${activeTab == 'repairs'} ? 'active'"
+            >Repair Desk</a
+          >
+
+          <!-- Quick jump to Management Dashboard for MANAGER & OWNER -->
+          <a
+            th:if="${currentUser.role.name() == 'MANAGER' or currentUser.role.name() == 'OWNER'}"
+            th:href="@{/dashboard}"
+            >Dashboard</a
+          >
+        </nav>
+      </div>
+
+      <div class="pos-nav-right">
+        <!-- OWNER (branchId == null) gets a live branch switcher dropdown -->
+        <form
+          th:if="${currentUser.branchId == null and allBranches != null and basePath != null}"
+          th:action="@{${basePath}}"
+          method="get"
+        >
+          <select
+            name="branchId"
+            class="branch-select"
+            onchange="this.form.submit()"
+            aria-label="Switch Operating Branch"
+          >
+            <option
+              th:each="b : ${allBranches}"
+              th:value="${b.id}"
+              th:text="${b.nameEn}"
+              th:selected="${activeBranch != null and activeBranch.id == b.id}"
+            >
+              Branch
+            </option>
+          </select>
+        </form>
+
+        <!-- Branch-locked staff (CASHIER / TECHNICIAN / MANAGER) see their fixed branch badge -->
+        <span
+          th:if="${currentUser.branchId != null and activeBranch != null}"
+          class="branch-pill"
+          th:text="${activeBranch.nameEn}"
+          >Branch</span
+        >
+
+        <span class="staff-chip">
+          <strong th:text="${currentUser.fullName}">Staff</strong>
+          (<span th:text="${currentUser.role}">ROLE</span>)
+        </span>
+
+        <!-- POST Logout with automatic Thymeleaf CSRF token -->
+        <form th:action="@{/logout}" method="post" style="display: inline">
+          <button type="submit" class="btn btn-dark-outline">Logout</button>
+        </form>
+      </div>
+    </header>
+  </body>
+</html>
